@@ -2,6 +2,7 @@
 import os
 import json
 import time
+import re
 import requests
 
 API_KEY = os.environ["RAWG_KEY"]
@@ -18,35 +19,85 @@ def api_get(endpoint, params=None):
     params = dict(params or {})
     params["key"] = API_KEY
 
-    url = f"{BASE_URL}/{endpoint}"
+    for attempt in range(3):
+        try:
+            response = session.get(
+                f"{BASE_URL}/{endpoint}",
+                params=params,
+                timeout=30
+            )
 
-    response = session.get(
-        url,
-        params=params,
-        timeout=30
+            if response.status_code == 404:
+                return None
+
+            if response.status_code in (401, 403, 429):
+                raise SystemExit(
+                    f"RAWG error: {response.status_code}"
+                )
+
+            if response.ok:
+                return response.json()
+
+            print("HTTP error:", response.status_code)
+
+        except requests.RequestException:
+            print("Connection error")
+
+        time.sleep(3 * (attempt + 1))
+
+    raise RuntimeError("RAWG request failed")
+
+
+def short_description(description):
+    description = re.sub(
+        r"\s+", " ", description or ""
+    ).strip()
+
+    sentences = re.split(
+        r"(?<=[.!?])\s+", description
     )
 
-    if not response.ok:
-        print("Ошибка RAWG:", response.status_code)
-        print("Ответ:", response.text[:1000])
-        response.raise_for_status()
+    return " ".join(sentences[:3])
 
-    return response.json()
+
+def save_games(games):
+    with open(
+        "games.json.tmp", "w", encoding="utf-8"
+    ) as file:
+        json.dump(
+            games,
+            file,
+            ensure_ascii=False,
+            indent=2
+        )
+
+    os.replace("games.json.tmp", "games.json")
 
 
 def main():
     games = []
-    seen = set()
 
-    print("Получаем популярные игры PS4...")
+    if os.path.exists("games.json"):
+        with open(
+            "games.json", encoding="utf-8"
+        ) as file:
+            games = json.load(file)
 
-    for page in range(1, 10):
+    seen = {game["id"] for game in games}
+    page = 1
+
+    print("Loading PS4 games...")
+
+    while len(games) < GAMES_LIMIT:
         data = api_get("games", {
             "platforms": PLATFORM_ID,
-            "ordering": "-rating",
+            "ordering": "-added",
             "page_size": PAGE_SIZE,
             "page": page
         })
+
+        if not data:
+            break
 
         results = data.get("results", [])
 
@@ -59,43 +110,63 @@ def main():
             if not game_id or game_id in seen:
                 continue
 
-            seen.add(game_id)
+            name = item.get("name", "")
+            print("Processing:", name)
 
-            print("Получаем описание:", item.get("name"))
+            details = api_get(
+                f"games/{game_id}"
+            ) or {}
 
-            details = api_get(f"games/{game_id}")
+            genres = (
+                details.get("genres")
+                or item.get("genres")
+                or []
+            )
 
             games.append({
                 "id": game_id,
-                "name": item.get("name", ""),
-                "year": (item.get("released") or "")[:4],
+                "name": name,
+                "year": (
+                    item.get("released") or ""
+                )[:4],
                 "genres": [
                     genre.get("name", "")
-                    for genre in details.get("genres", [])
+                    for genre in genres
                 ],
-                "description": details.get("description_raw", ""),
-                "background_image": item.get("background_image", ""),
+                "description": short_description(
+                    details.get("description_raw", "")
+                ),
+                "background_image": (
+                    item.get("background_image") or ""
+                ),
                 "rating": item.get("rating", 0)
             })
+
+            seen.add(game_id)
+            save_games(games)
+
+            print(
+                f"Progress: {len(games)}/{GAMES_LIMIT}"
+            )
 
             time.sleep(0.25)
 
             if len(games) >= GAMES_LIMIT:
                 break
 
-        if len(games) >= GAMES_LIMIT:
+        if not data.get("next"):
             break
 
-    with open("games.json", "w", encoding="utf-8") as file:
-        json.dump(
-            games,
-            file,
-            ensure_ascii=False,
-            indent=2
-        )
+        page += 1
 
-    print(f"Успешно сохранено игр: {len(games)}")
+    save_games(games)
+
+    print("-------------------------")
+    print("Catalog completed!")
+    print("Total games:", len(games))
+    print("-------------------------")
 
 
 if __name__ == "__main__":
     main()
+    
