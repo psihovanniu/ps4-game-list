@@ -10,6 +10,7 @@ permissions:
 jobs:
   fetch:
     runs-on: ubuntu-22.04
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -20,16 +21,29 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install requests
+        run: pip install requests deep-translator Pillow
 
-      - name: Fetch games from RAWG
+      - name: Restore catalog
+        uses: actions/cache@v4
+        with:
+          path: |
+            games.json
+            images/
+          key: ps4-catalog-${{ github.run_id }}
+          restore-keys: |
+            ps4-catalog-
+
+      - name: Fetch games
         env:
           RAWG_KEY: ${{ secrets.RAWG_KEY }}
         run: python scripts/fetch_games.py
 
-      - name: Upload games.json
+      - name: Upload catalog
         uses: actions/upload-artifact@v4
         with:
           name: ps4-games
-          path: games.json
+          path: |
+            games.json
+            images/
           retention-days: 1
+          
