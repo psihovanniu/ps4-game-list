@@ -1,27 +1,36 @@
+
 import os
 import json
 import time
 import requests
-from datetime import datetime
 
 API_KEY = os.environ["RAWG_KEY"]
 BASE_URL = "https://api.rawg.io/api"
+
 PLATFORM_ID = 18
 GAMES_LIMIT = 100
 PAGE_SIZE = 40
 
 session = requests.Session()
 
+
 def api_get(endpoint, params=None):
-    params = params or {}
+    params = dict(params or {})
     params["key"] = API_KEY
 
+    url = f"{BASE_URL}/{endpoint}"
+
     response = session.get(
-        f"{BASE_URL}/{endpoint}/",
+        url,
         params=params,
         timeout=30
     )
-    response.raise_for_status()
+
+    if not response.ok:
+        print("Ошибка RAWG:", response.status_code)
+        print("Ответ:", response.text[:1000])
+        response.raise_for_status()
+
     return response.json()
 
 
@@ -31,7 +40,7 @@ def main():
 
     print("Получаем популярные игры PS4...")
 
-    for page in range(1, 4):
+    for page in range(1, 10):
         data = api_get("games", {
             "platforms": PLATFORM_ID,
             "ordering": "-rating",
@@ -78,11 +87,15 @@ def main():
             break
 
     with open("games.json", "w", encoding="utf-8") as file:
-        json.dump(games, file, ensure_ascii=False, indent=2)
+        json.dump(
+            games,
+            file,
+            ensure_ascii=False,
+            indent=2
+        )
 
-    print(f"Готово! Сохранено игр: {len(games)}")
+    print(f"Успешно сохранено игр: {len(games)}")
 
 
 if __name__ == "__main__":
     main()
-          
