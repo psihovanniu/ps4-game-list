@@ -1,0 +1,35 @@
+
+name: Fetch PS4 Games
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Fetch games from RAWG
+        env:
+          RAWG_KEY: ${{ secrets.RAWG_KEY }}
+        run: python scripts/fetch_games.py
+
+      - name: Upload games.json
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps4-games
+          path: games.json
+          retention-days: 1
