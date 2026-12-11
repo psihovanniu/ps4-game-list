@@ -70,6 +70,7 @@ jobs:
               -std=gnu++17 \
               -D_GNU_SOURCE \
               -D_DEFAULT_SOURCE \
+              -DGRAPHICS_USES_FONT \
               -O2 \
               -fPIC \
               -c "$1" \
