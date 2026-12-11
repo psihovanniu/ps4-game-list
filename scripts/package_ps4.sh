@@ -1,6 +1,7 @@
+
 #!/usr/bin/env bash
 
-set -euo pipefail
+set -euxo pipefail
 
 SDK="${OO_PS4_TOOLCHAIN:?SDK not configured}"
 TOOLS="$SDK/bin/linux"
@@ -32,12 +33,18 @@ cp -r images package/
 cp assets/fonts/*.ttf package/assets/fonts/
 cp assets/fonts/OFL.txt package/assets/fonts/
 
-SAMPLE="vendor/openorbis/samples/input"
+echo "========== SEARCHING RIGHT.SPRX =========="
 
-RIGHT=$(find "$SAMPLE" \
-  -name right.sprx -print -quit)
+RIGHT=$(find "$SDK" vendor/openorbis \
+  -type f -name right.sprx \
+  -print -quit)
 
-test -n "$RIGHT"
+if [ -z "$RIGHT" ]; then
+  echo "ERROR: right.sprx not found"
+  exit 1
+fi
+
+echo "Found: $RIGHT"
 
 cp "$RIGHT" package/sce_sys/about/right.sprx
 
