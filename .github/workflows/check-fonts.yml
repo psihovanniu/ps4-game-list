@@ -1,0 +1,56 @@
+
+name: Check PS4 Fonts
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download SDK
+        run: |
+          curl -fL --retry 3 \
+            https://github.com/illusion0001/OpenOrbis-PS4-Toolchain/releases/latest/download/toolchain.tar.gz \
+            -o /tmp/toolchain.tar.gz
+
+          mkdir -p "$HOME/openorbis"
+
+          tar -xzf /tmp/toolchain.tar.gz \
+            -C "$HOME/openorbis"
+
+      - name: Setup graphics
+        run: bash scripts/setup_graphics.sh
+
+      - name: Check font API
+        run: |
+          echo "========== FONT HEADERS =========="
+
+          find "$HOME/openorbis" \
+            -iname '*freetype*' \
+            -o -iname 'ft2build.h'
+
+          echo "========== GRAPHICS HEADER =========="
+
+          cat vendor/openorbis/samples/_common/graphics.h
+
+          echo "========== FONT EXAMPLES =========="
+
+          grep -R -n -E \
+            'FT_Init_FreeType|FT_New_Face|FT_Load_Char|InitFont|DrawText' \
+            vendor/openorbis/samples \
+            --include='*.cpp' \
+            --include='*.h' \
+            | head -n 150 || true
+
+          echo "========== FONT LIBRARIES =========="
+
+          find "$HOME/openorbis" \
+            -iname '*freetype*.so' \
+            -o -iname '*freetype*.a'
+
+          echo "========== DONE =========="
+          
