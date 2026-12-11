@@ -1,0 +1,63 @@
+name: Check PS4 Linker
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download OpenOrbis
+        run: |
+          curl -fL --retry 3 \
+            https://github.com/illusion0001/OpenOrbis-PS4-Toolchain/releases/latest/download/toolchain.tar.gz \
+            -o /tmp/toolchain.tar.gz
+
+          mkdir -p "$HOME/openorbis"
+
+          tar -xzf /tmp/toolchain.tar.gz \
+            -C "$HOME/openorbis"
+
+          LINK=$(find "$HOME/openorbis" \
+            -name link.x -print -quit)
+
+          test -n "$LINK"
+
+          SDK=$(dirname "$LINK")
+
+          echo "OO_PS4_TOOLCHAIN=$SDK" >> "$GITHUB_ENV"
+
+      - name: Setup graphics
+        run: bash scripts/setup_graphics.sh
+
+      - name: Check linker and packaging
+        run: |
+          echo "========== SDK =========="
+          ls -la "$OO_PS4_TOOLCHAIN"
+
+          echo "========== TOOLS =========="
+          ls -la "$OO_PS4_TOOLCHAIN/bin/linux"
+
+          echo "========== LIBRARIES =========="
+          ls "$OO_PS4_TOOLCHAIN/lib"
+
+          echo "========== LINKER SCRIPT =========="
+          cat "$OO_PS4_TOOLCHAIN/link.x"
+
+          echo "========== SAMPLE MAKEFILE =========="
+          find vendor/openorbis/samples/input \
+            -iname 'makefile*' \
+            -print -exec cat {} \;
+
+          echo "========== CONTROLLER =========="
+          cat vendor/openorbis/samples/input/input/controller.h
+
+          echo "========== SAMPLE MAIN =========="
+          cat vendor/openorbis/samples/input/input/main.cpp
+
+          echo "========== CHECK COMPLETE =========="
+          
