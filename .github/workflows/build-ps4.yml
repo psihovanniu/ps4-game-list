@@ -16,10 +16,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install compiler
+      - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld llvm curl
+          sudo apt-get install -y \
+            clang lld llvm curl python3-pip
 
       - name: Download OpenOrbis
         run: |
@@ -44,6 +45,9 @@ jobs:
 
       - name: Setup graphics
         run: bash scripts/setup_graphics.sh
+
+      - name: Setup fonts
+        run: bash scripts/setup_fonts.sh
 
       - name: Compile application
         run: |
@@ -78,19 +82,30 @@ jobs:
           compile "$COMMON/graphics.cpp" build/graphics.o
           compile "$INPUT/controller.cpp" build/controller.o
 
-          echo "All modules compiled successfully"
+          echo "========== COMPILATION COMPLETE =========="
 
       - name: Verify build
         run: |
-          ls -lh build/
           test -s build/main.o
           test -s build/graphics.o
           test -s build/controller.o
+
+          test -s assets/fonts/Montserrat-Regular.ttf
+          test -s assets/fonts/Montserrat-SemiBold.ttf
+
+          echo "========== MODULES =========="
+          ls -lh build/
+
+          echo "========== FONTS =========="
+          ls -lh assets/fonts/
+
+          echo "========== ALL CHECKS PASSED =========="
 
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
           name: ps4-library-v0.1
-          path: build/
+          path: |
+            build/
+            assets/fonts/
           retention-days: 7
-          
