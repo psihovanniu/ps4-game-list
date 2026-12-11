@@ -1,0 +1,12 @@
+name: Show controller
+on: workflow_dispatch
+jobs:
+  show:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Get OpenOrbis samples
+        run: git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git
+      - name: controller.h
+        run: cat OpenOrbis-PS4-Toolchain/samples/input/input/controller.h
+      - name: controller.cpp
+        run: cat OpenOrbis-PS4-Toolchain/samples/input/input/controller.cpp
