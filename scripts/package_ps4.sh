@@ -1,7 +1,7 @@
 
 #!/usr/bin/env bash
 
-set -euxo pipefail
+set -euo pipefail
 
 SDK="${OO_PS4_TOOLCHAIN:?SDK not configured}"
 TOOLS="$SDK/bin/linux"
@@ -33,8 +33,6 @@ cp -r images package/
 cp assets/fonts/*.ttf package/assets/fonts/
 cp assets/fonts/OFL.txt package/assets/fonts/
 
-echo "========== SEARCHING RIGHT.SPRX =========="
-
 RIGHT=$(find "$SDK" vendor/openorbis \
   -type f -name right.sprx \
   -print -quit)
@@ -43,8 +41,6 @@ if [ -z "$RIGHT" ]; then
   echo "ERROR: right.sprx not found"
   exit 1
 fi
-
-echo "Found: $RIGHT"
 
 cp "$RIGHT" package/sce_sys/about/right.sprx
 
@@ -112,6 +108,8 @@ echo "========== CREATING PARAM.SFO =========="
 "$PKG" sfo_setentry "$SFO" VERSION \
   --type Utf8 --maxsize 8 --value "$VERSION"
 
+test -s "$SFO"
+
 echo "========== CREATING GP4 =========="
 
 mapfile -t FILES < <(
@@ -122,12 +120,67 @@ mapfile -t FILES < <(
     | sort
 )
 
+echo "Files to package: ${#FILES[@]}"
+
 "$TOOLS/create-gp4" \
   -out pkg.gp4 \
   --content-id="$CONTENT_ID" \
-  --files "${FILES[@]}"
+  --files "${FILES[*]}"
 
 test -s pkg.gp4
+
+echo "========== VERIFYING GP4 =========="
+
+python3 - <<'PY'
+import xml.etree.ElementTree as ET
+
+root = ET.parse("pkg.gp4").getroot()
+
+files = root.findall(".//file")
+
+paths = {
+    f.get("targ_path", "").replace("\\", "/")
+    for f in files
+}
+
+print("GP4 files:", len(files))
+
+required = [
+    "eboot.bin",
+    "games.json",
+    "sce_sys/param.sfo",
+    "sce_sys/icon0.png",
+    "sce_sys/about/right.sprx",
+    "assets/fonts/Montserrat-Regular.ttf",
+    "assets/fonts/Montserrat-SemiBold.ttf"
+]
+
+for path in required:
+    if path not in paths:
+        raise SystemExit(
+            "ERROR: Missing GP4 entry: " + path
+        )
+
+    print("OK:", path)
+
+covers = sum(
+    p.startswith("covers/") and p.endswith(".jpg")
+    for p in paths
+)
+
+images = sum(
+    p.startswith("images/") and p.endswith(".jpg")
+    for p in paths
+)
+
+print("Covers:", covers)
+print("Backgrounds:", images)
+
+assert covers == 2000, "Incorrect cover count"
+assert images == 1999, "Incorrect background count"
+
+print("========== GP4 VERIFIED ==========")
+PY
 
 echo "========== BUILDING PKG =========="
 
