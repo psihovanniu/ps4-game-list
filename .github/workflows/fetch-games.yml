@@ -2,6 +2,18 @@ name: Fetch PS4 Games
 
 on:
   workflow_dispatch:
+    inputs:
+      games_limit:
+        description: "Количество игр"
+        required: true
+        default: "2000"
+        type: choice
+        options:
+          - "100"
+          - "500"
+          - "1000"
+          - "2000"
+          - "3000"
 
 permissions:
   contents: read
@@ -9,7 +21,7 @@ permissions:
 jobs:
   fetch:
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 180
 
     steps:
       - name: Checkout
@@ -37,7 +49,16 @@ jobs:
         env:
           RAWG_KEY: ${{ secrets.RAWG_KEY }}
           PYTHONUNBUFFERED: "1"
-        run: python -u scripts/fetch_games.py
+          GAMES_LIMIT: ${{ inputs.games_limit }}
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          sys.path.insert(0, "scripts")
+          import fetch_games
+          fetch_games.GAMES_LIMIT = int(os.environ["GAMES_LIMIT"])
+          fetch_games.main()
+          PY
 
       - name: Save catalog
         if: always()
