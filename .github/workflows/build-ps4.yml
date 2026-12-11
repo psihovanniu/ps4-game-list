@@ -1,4 +1,3 @@
-
 name: Build PS4 Library
 
 on:
@@ -49,6 +48,86 @@ jobs:
       - name: Setup fonts
         run: bash scripts/setup_fonts.sh
 
+      - name: Setup JSON
+        run: bash scripts/setup_json.sh
+
+      - name: Setup image decoder
+        run: bash scripts/setup_images.sh
+
+      - name: Restore game catalog
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+          key: ps4-catalog-${{ github.run_id }}
+          restore-keys: |
+            ps4-catalog-
+
+      - name: Restore game covers
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            covers/
+            ~/.cache/fetchart
+          key: ps4-covers-${{ github.run_id }}
+          restore-keys: |
+            ps4-covers-
+
+      - name: Verify game assets
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          catalog = Path("games.json")
+
+          if not catalog.exists():
+              raise SystemExit("ERROR: Catalog cache not found")
+
+          with catalog.open(encoding="utf-8") as f:
+              data = json.load(f)
+
+          games = data["games"] if isinstance(data, dict) else data
+
+          assert len(games) == 2000, \
+              f"Expected 2000 games, got {len(games)}"
+
+          ids = set()
+          missing_covers = []
+          missing_images = []
+
+          for game in games:
+              game_id = int(game["id"])
+
+              assert game_id not in ids, \
+                  f"Duplicate game ID: {game_id}"
+
+              ids.add(game_id)
+
+              cover = Path(f"covers/{game_id}.jpg")
+
+              if not cover.is_file() or cover.stat().st_size == 0:
+                  missing_covers.append(game_id)
+
+              image = Path(f"images/{game_id}.jpg")
+
+              if not image.is_file() or image.stat().st_size == 0:
+                  missing_images.append(game_id)
+
+          print("========== CATALOG REPORT ==========")
+          print(f"Games: {len(games)}")
+          print(f"Covers: {len(games) - len(missing_covers)}")
+          print(f"Backgrounds: {len(games) - len(missing_images)}")
+          print(f"Missing covers: {len(missing_covers)}")
+          print(f"Missing backgrounds: {len(missing_images)}")
+
+          assert not missing_covers, \
+              f"Missing covers: {missing_covers[:20]}"
+
+          print("========== ASSETS VERIFIED ==========")
+          PY
+
       - name: Compile application
         run: |
           mkdir -p build
@@ -66,6 +145,8 @@ jobs:
               -isystem "$OO_PS4_TOOLCHAIN/include/c++/v1" \
               -I "$COMMON" \
               -I "$INPUT" \
+              -I vendor/json \
+              -I vendor/stb \
               -I src \
               -std=gnu++17 \
               -D_GNU_SOURCE \
@@ -80,8 +161,15 @@ jobs:
           }
 
           compile src/main.cpp build/main.o
-          compile "$COMMON/graphics.cpp" build/graphics.o
-          compile "$INPUT/controller.cpp" build/controller.o
+
+          compile "$COMMON/graphics.cpp" \
+            build/graphics.o
+
+          compile "$INPUT/controller.cpp" \
+            build/controller.o
+
+          compile src/image_decoder.cpp \
+            build/image_decoder.o
 
           echo "========== COMPILATION COMPLETE =========="
 
@@ -90,6 +178,7 @@ jobs:
           test -s build/main.o
           test -s build/graphics.o
           test -s build/controller.o
+          test -s build/image_decoder.o
 
           test -s assets/fonts/Montserrat-Regular.ttf
           test -s assets/fonts/Montserrat-SemiBold.ttf
@@ -97,16 +186,17 @@ jobs:
           echo "========== MODULES =========="
           ls -lh build/
 
-          echo "========== FONTS =========="
-          ls -lh assets/fonts/
+          echo "========== ASSET SIZE =========="
+          du -sh games.json covers/ images/ assets/fonts/
 
           echo "========== ALL CHECKS PASSED =========="
 
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
-          name: ps4-library-v0.1
+          name: ps4-library-v0.2
           path: |
             build/
             assets/fonts/
           retention-days: 7
+          
