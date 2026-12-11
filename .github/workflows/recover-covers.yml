@@ -1,0 +1,106 @@
+
+name: Recover Missing Covers
+
+on:
+  workflow_dispatch:
+    inputs:
+      recover_limit:
+        description: "Количество пропущенных игр"
+        required: true
+        default: "300"
+        type: choice
+        options:
+          - "20"
+          - "100"
+          - "300"
+          - "1000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ps4-covers
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests Pillow fetchart
+
+      - name: Restore catalog
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+          key: ps4-catalog-${{ github.run_id }}
+          restore-keys: |
+            ps4-catalog-
+
+      - name: Restore covers
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            covers/
+            ~/.cache/fetchart
+          key: ps4-covers-${{ github.run_id }}
+          restore-keys: |
+            ps4-covers-
+
+      - name: Check existing data
+        run: |
+          test -s games.json
+          test -d covers
+          COUNT=$(find covers -name '*.jpg' | wc -l)
+          echo "Existing covers: $COUNT"
+          if [ "$COUNT" -lt 1701 ]; then
+            echo "ERROR: Previous cover cache incomplete"
+            exit 1
+          fi
+
+      - name: Initialize database
+        run: |
+          if [ ! -d "$HOME/.cache/fetchart" ]; then
+            fetchart --update
+          fi
+
+      - name: Recover covers
+        env:
+          RECOVER_LIMIT: ${{ inputs.recover_limit }}
+          PYTHONUNBUFFERED: "1"
+        run: python -u scripts/recover_covers.py
+
+      - name: Save cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            covers/
+            ~/.cache/fetchart
+          key: ps4-covers-${{ github.run_id }}
+
+      - name: Upload full catalog
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps4-covers-recovered
+          path: |
+            games.json
+            games_with_covers.json
+            failed_covers.json
+            covers/
+            images/
+          retention-days: 1
+          
