@@ -1,0 +1,84 @@
+
+name: Build PS4 Library
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm curl
+
+      - name: Download OpenOrbis
+        run: |
+          curl -fL --retry 3 \
+            https://github.com/illusion0001/OpenOrbis-PS4-Toolchain/releases/latest/download/toolchain.tar.gz \
+            -o /tmp/toolchain.tar.gz
+
+          mkdir -p "$HOME/openorbis"
+
+          tar -xzf /tmp/toolchain.tar.gz \
+            -C "$HOME/openorbis"
+
+          LINK=$(find "$HOME/openorbis" \
+            -name link.x -print -quit)
+
+          test -n "$LINK"
+
+          SDK=$(dirname "$LINK")
+
+          echo "OO_PS4_TOOLCHAIN=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/bin/linux" >> "$GITHUB_PATH"
+
+      - name: Check toolchain
+        run: |
+          echo "SDK: $OO_PS4_TOOLCHAIN"
+          clang++ --version
+          ld.lld --version
+
+          test -d "$OO_PS4_TOOLCHAIN/include"
+          test -d "$OO_PS4_TOOLCHAIN/lib"
+
+          ls "$OO_PS4_TOOLCHAIN/lib"
+
+      - name: Compile PS4 Library
+        run: |
+          mkdir -p build
+
+          clang++ \
+            --target=x86_64-pc-freebsd12-elf \
+            --sysroot="$OO_PS4_TOOLCHAIN" \
+            -isystem "$OO_PS4_TOOLCHAIN/include" \
+            -isystem "$OO_PS4_TOOLCHAIN/include/c++/v1" \
+            -std=c++17 \
+            -O2 \
+            -fPIC \
+            -c src/main.cpp \
+            -o build/main.o
+
+          echo "Compilation successful!"
+
+      - name: Verify binary
+        run: |
+          test -s build/main.o
+          llvm-readelf -h build/main.o
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps4-library-v0.1
+          path: build/
+          retention-days: 7
+          
