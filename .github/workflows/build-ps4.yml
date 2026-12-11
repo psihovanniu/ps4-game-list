@@ -53,6 +53,8 @@ jobs:
           INPUT="vendor/openorbis/samples/input/input"
 
           compile() {
+            echo "Compiling: $1"
+
             clang++ \
               --target=x86_64-pc-freebsd12-elf \
               --sysroot="$OO_PS4_TOOLCHAIN" \
@@ -61,17 +63,19 @@ jobs:
               -I "$COMMON" \
               -I "$INPUT" \
               -I src \
-              -std=c++17 \
+              -std=gnu++17 \
+              -D_GNU_SOURCE \
+              -D_DEFAULT_SOURCE \
               -O2 \
               -fPIC \
               -c "$1" \
               -o "$2"
+
+            echo "SUCCESS: $2"
           }
 
           compile src/main.cpp build/main.o
-
           compile "$COMMON/graphics.cpp" build/graphics.o
-
           compile "$INPUT/controller.cpp" build/controller.o
 
           echo "All modules compiled successfully"
@@ -89,3 +93,4 @@ jobs:
           name: ps4-library-v0.1
           path: build/
           retention-days: 7
+          
