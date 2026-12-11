@@ -1,15 +1,22 @@
-
 #include <cstdio>
 #include <cstdint>
+#include <string>
+#include <algorithm>
 
 #include "graphics.h"
 #include "controller.h"
+
 #include "renderer.hpp"
 #include "text.hpp"
+#include "catalog.hpp"
+#include "image_cache.hpp"
 
 #include <orbis/UserService.h>
 
 Renderer::Layout layout;
+
+Catalog::Database database;
+Images::Cache imageCache;
 
 Text::Font titleFont;
 Text::Font regularFont;
@@ -17,6 +24,12 @@ Text::Font smallFont;
 
 int activeTab = 0;
 int selected = 0;
+int scrollRow = 0;
+
+int catalogSelected = 0;
+int catalogScroll = 0;
+
+std::string assetRoot = "/app0/";
 
 Color background = {16, 16, 24};
 Color sidebar = {24, 24, 34};
@@ -24,11 +37,9 @@ Color card = {34, 34, 48};
 Color border = {48, 48, 61};
 Color accent = {112, 69, 212};
 Color highlight = {167, 139, 250};
-
 Color white = {245, 245, 247};
 Color secondary = {185, 185, 201};
 Color muted = {153, 153, 170};
-
 Color blue = {113, 154, 255};
 Color red = {237, 116, 125};
 
@@ -53,29 +64,33 @@ void rectangle(
 
 void drawSidebar(Scene2D& scene) {
 
-    rectangle(scene, layout.sidebar(), sidebar);
+    rectangle(
+        scene,
+        layout.sidebar(),
+        sidebar
+    );
 
     if (!layout.collapsed) {
 
         titleFont.draw(
             scene,
-            "PS4 LIBRARY",
-            45, 87,
-            highlight, sidebar,
-            layout.sidebarWidth() - 90
+            "PS4 Library",
+            36, 90,
+            white, sidebar
         );
 
     } else {
 
-        titleFont.drawCentered(
-            scene, "PS",
-            0, 87,
+        regularFont.drawCentered(
+            scene,
+            "PS4",
+            0, 90,
             layout.sidebarWidth(),
-            highlight, sidebar
+            white, sidebar
         );
     }
 
-    const char* icons[] = {
+    const char* shortTabs[] = {
         "H", "C", "L", "P"
     };
 
@@ -84,75 +99,65 @@ void drawSidebar(Scene2D& scene) {
         auto r = layout.navigationItem(i);
 
         Color bg =
-            i == activeTab ? accent : sidebar;
+            i == activeTab
+            ? accent : sidebar;
 
         rectangle(scene, r, bg);
 
-        if (layout.collapsed) {
-
-            regularFont.drawCentered(
-                scene, icons[i],
-                r.x, r.y + 55,
-                r.width,
-                white, bg
-            );
-
-        } else {
-
-            regularFont.draw(
-                scene, tabs[i],
-                r.x + 36,
-                r.y + 55,
-                i == activeTab ? white : secondary,
-                bg,
-                r.width - 72,
-                r.y,
-                r.y + r.height
-            );
-        }
+        regularFont.drawCentered(
+            scene,
+            layout.collapsed
+                ? shortTabs[i]
+                : tabs[i],
+            r.x,
+            r.y + 55,
+            r.width,
+            white,
+            bg
+        );
     }
-
-    scene.DrawRectangle(
-        36, 900,
-        layout.sidebarWidth() - 72,
-        2, border
-    );
 
     auto avatar = layout.avatar();
 
     rectangle(scene, avatar, accent);
 
     titleFont.drawCentered(
-        scene, "P",
+        scene,
+        "P",
         avatar.x,
-        avatar.y + 54,
+        avatar.y + 57,
         avatar.width,
-        white, accent
+        white,
+        accent
     );
 
     if (!layout.collapsed) {
 
-        auto p = layout.profileText();
+        auto r = layout.profileText();
 
         regularFont.draw(
-            scene, "Игрок",
-            p.x, p.y + 32,
-            white, sidebar,
-            p.width
+            scene,
+            "Игрок",
+            r.x, r.y + 32,
+            white, sidebar
         );
 
         smallFont.draw(
-            scene, "Профиль",
-            p.x, p.y + 65,
-            muted, sidebar,
-            p.width
+            scene,
+            "Профиль",
+            r.x, r.y + 65,
+            muted, sidebar
         );
     }
 }
 
 void drawFooter(Scene2D& scene) {
 
-    rectangle(scene, layout.footer(), sidebar);
+    rectangle(
+        scene,
+        layout.footer(),
+        sidebar
+    );
 
     const char* buttons[] = {
         "X", "O", "L3", "L1/R1"
@@ -173,34 +178,38 @@ void drawFooter(Scene2D& scene) {
 
         auto r = layout.footerItem(i);
 
-        int buttonWidth = i == 3 ? 110 : 66;
+        int bw = i == 3 ? 110 : 66;
 
-        scene.DrawRectangle(
+        Renderer::Rectangle button = {
             r.x,
             r.y + 28,
-            buttonWidth,
-            52,
-            card
+            bw,
+            48
+        };
+
+        rectangle(
+            scene,
+            button,
+            colors[i]
         );
 
         smallFont.drawCentered(
             scene,
             buttons[i],
-            r.x,
-            r.y + 63,
-            buttonWidth,
-            colors[i],
-            card
+            button.x,
+            button.y + 33,
+            bw,
+            background,
+            colors[i]
         );
 
         smallFont.draw(
             scene,
             labels[i],
-            r.x + buttonWidth + 21,
-            r.y + 63,
+            r.x + bw + 16,
+            r.y + 62,
             white,
-            sidebar,
-            r.width - buttonWidth - 30
+            sidebar
         );
     }
 }
@@ -216,46 +225,63 @@ void drawHeader(
         scene,
         name,
         r.x,
-        r.y + 54,
+        r.y + 53,
         white,
-        background,
-        r.width
+        background
     );
 }
 
 void drawCover(
     Scene2D& scene,
     Renderer::Rectangle r,
+    const Catalog::Game* game,
     bool focused
 ) {
 
     if (focused) {
 
-        scene.DrawRectangle(
+        Renderer::Rectangle outline = {
             r.x - 5,
             r.y - 5,
             r.width + 10,
-            r.height + 10,
+            r.height + 10
+        };
+
+        rectangle(
+            scene,
+            outline,
             highlight
         );
     }
 
     rectangle(scene, r, card);
 
-    smallFont.drawCentered(
+    if (!game)
+        return;
+
+    bool loaded = imageCache.draw(
         scene,
-        "Обложка",
-        r.x,
-        r.y + r.height / 2 + 10,
-        r.width,
-        muted,
-        card
+        assetRoot + game->cover,
+        r
     );
+
+    if (!loaded) {
+
+        smallFont.drawCentered(
+            scene,
+            game->name.c_str(),
+            r.x,
+            r.y + r.height / 2,
+            r.width,
+            white,
+            card
+        );
+    }
 }
 
 void drawCatalog(Scene2D& scene) {
 
-    drawHeader(scene, "Каталог игр");
+    drawHeader(scene, "Каталог");
 
     auto search = layout.searchBar();
 
@@ -264,21 +290,55 @@ void drawCatalog(Scene2D& scene) {
     regularFont.draw(
         scene,
         "Поиск игр...",
-        search.x + 36,
-        search.y + 46,
-        muted,
-        card,
-        search.width - 72
+        search.x + 24,
+        search.y + 45,
+        muted, card
     );
 
-    int count = layout.columns() * 2;
+    if (database.visibleCount() == 0) {
 
-    for (int i = 0; i < count; i++) {
+        regularFont.draw(
+            scene,
+            "Каталог не загружен",
+            layout.contentX(),
+            340,
+            secondary,
+            background
+        );
+
+        smallFont.draw(
+            scene,
+            database.error().c_str(),
+            layout.contentX(),
+            390,
+            muted,
+            background
+        );
+
+        return;
+    }
+
+    int columns = layout.columns();
+
+    int first = scrollRow * columns;
+
+    int visible = columns * 2;
+
+    for (int i = 0; i < visible; i++) {
+
+        int index = first + i;
+
+        const auto* game =
+            database.get(index);
+
+        if (!game)
+            break;
 
         drawCover(
             scene,
             layout.cover(i),
-            i == selected
+            game,
+            index == selected
         );
     }
 }
@@ -287,14 +347,9 @@ void drawHome(Scene2D& scene) {
 
     drawHeader(scene, "Главная");
 
-    const char* names[] = {
+    const char* actions[] = {
         "Во что играть?",
         "Рекомендации дня"
-    };
-
-    const char* descriptions[] = {
-        "Случайная игра из твоих планов",
-        "Новая подборка каждый день"
     };
 
     for (int i = 0; i < 2; i++) {
@@ -302,53 +357,55 @@ void drawHome(Scene2D& scene) {
         auto r = layout.homeAction(i);
 
         Color bg =
-            selected == i ? accent : card;
+            selected == i
+            ? accent : card;
 
         rectangle(scene, r, bg);
 
-        titleFont.draw(
+        regularFont.drawCentered(
             scene,
-            names[i],
-            r.x + 36,
-            r.y + 76,
+            actions[i],
+            r.x,
+            r.y + 110,
+            r.width,
             white,
-            bg,
-            r.width - 72
-        );
-
-        smallFont.draw(
-            scene,
-            descriptions[i],
-            r.x + 36,
-            r.y + 128,
-            secondary,
-            bg,
-            r.width - 72
+            bg
         );
     }
 
-    const char* sections[] = {
+    regularFont.draw(
+        scene,
         "Рекомендуем тебе",
-        "Недавно добавленные"
-    };
+        layout.contentX(),
+        385,
+        white,
+        background
+    );
+
+    regularFont.draw(
+        scene,
+        "Недавно добавленные",
+        layout.contentX(),
+        682,
+        white,
+        background
+    );
+
+    const auto& games = database.all();
 
     for (int section = 0; section < 2; section++) {
 
-        regularFont.draw(
-            scene,
-            sections[section],
-            layout.contentX(),
-            381 + section * 297,
-            white,
-            background,
-            layout.contentWidth()
-        );
-
         for (int i = 0; i < 8; i++) {
+
+            size_t index = section * 8 + i;
+
+            if (index >= games.size())
+                break;
 
             drawCover(
                 scene,
                 layout.homeCover(section, i),
+                &games[index],
                 selected == 2 + section * 8 + i
             );
         }
@@ -368,38 +425,44 @@ void drawLibrary(Scene2D& scene) {
         "Избранное"
     };
 
-    int gap = 18;
-
     int width =
-        (layout.contentWidth() - gap * 5) / 6;
+        (layout.contentWidth() - 75) / 6;
 
     for (int i = 0; i < 6; i++) {
 
-        int x =
-            layout.contentX() + i * (width + gap);
+        Renderer::Rectangle r = {
+            layout.contentX() + i * (width + 15),
+            130,
+            width,
+            65
+        };
 
-        Color bg = i == 0 ? accent : card;
+        Color bg =
+            i == selected
+            ? accent : card;
 
-        scene.DrawRectangle(
-            x, 129, width, 69, bg
-        );
+        rectangle(scene, r, bg);
 
         smallFont.drawCentered(
             scene,
             filters[i],
-            x, 173, width,
-            white, bg
+            r.x,
+            r.y + 43,
+            r.width,
+            white,
+            bg
         );
     }
 
-    for (int i = 0; i < layout.columns() * 2; i++) {
-
-        drawCover(
-            scene,
-            layout.cover(i),
-            selected == i
-        );
-    }
+    regularFont.drawCentered(
+        scene,
+        "Твоя библиотека пока пуста",
+        layout.contentX(),
+        490,
+        layout.contentWidth(),
+        secondary,
+        background
+    );
 }
 
 void drawProfile(Scene2D& scene) {
@@ -407,129 +470,92 @@ void drawProfile(Scene2D& scene) {
     drawHeader(scene, "Профиль");
 
     int x = layout.contentX();
-    int w = layout.contentWidth();
 
-    scene.DrawRectangle(
-        x, 129, w, 228, card
-    );
-
-    scene.DrawRectangle(
-        x + 36, 165, 156, 156, accent
-    );
-
-    titleFont.drawCentered(
-        scene, "P",
-        x + 36, 260, 156,
-        white, accent
-    );
-
-    titleFont.draw(
-        scene, "Игрок",
-        x + 228, 221,
-        white, card,
-        w - 500
-    );
-
-    smallFont.draw(
-        scene,
-        "Редактировать профиль",
-        x + 228, 273,
-        secondary, card,
-        w - 500
-    );
-
-    scene.DrawRectangle(
-        x + w - 285,
-        198, 249, 78, accent
-    );
-
-    regularFont.drawCentered(
-        scene,
-        "Настройки",
-        x + w - 285,
-        248, 249,
-        white, accent
-    );
-
-    const char* stats[] = {
-        "В библиотеке",
-        "Пройдено",
-        "Играю",
-        "Избранное"
+    Renderer::Rectangle profile = {
+        x, 130,
+        layout.contentWidth(), 200
     };
 
-    int statWidth = (w - 63) / 4;
+    rectangle(scene, profile, card);
 
-    for (int i = 0; i < 4; i++) {
-
-        int sx = x + i * (statWidth + 21);
-
-        scene.DrawRectangle(
-            sx, 387,
-            statWidth, 171, card
-        );
-
-        titleFont.draw(
-            scene, "0",
-            sx + 30, 462,
-            highlight, card,
-            statWidth - 60
-        );
-
-        smallFont.draw(
-            scene, stats[i],
-            sx + 30, 522,
-            secondary, card,
-            statWidth - 60
-        );
-    }
-
-    int half = (w - 30) / 2;
-
-    scene.DrawRectangle(
-        x, 591, half, 345, card
+    titleFont.draw(
+        scene,
+        "Игрок",
+        x + 40, 210,
+        white, card
     );
 
     regularFont.draw(
         scene,
+        "Настройки",
+        x + 40, 280,
+        highlight, card
+    );
+
+    regularFont.draw(
+        scene,
+        "Статистика",
+        x, 410,
+        white, background
+    );
+
+    const char* stats[] = {
+        "В библиотеке: 0",
+        "Пройдено: 0",
+        "Избранное: 0"
+    };
+
+    int width =
+        (layout.contentWidth() - 40) / 3;
+
+    for (int i = 0; i < 3; i++) {
+
+        Renderer::Rectangle r = {
+            x + i * (width + 20),
+            440,
+            width,
+            130
+        };
+
+        rectangle(scene, r, card);
+
+        smallFont.drawCentered(
+            scene,
+            stats[i],
+            r.x,
+            r.y + 78,
+            r.width,
+            white,
+            card
+        );
+    }
+
+    regularFont.draw(
+        scene,
         "Любимые жанры",
-        x + 36, 648,
-        white, card,
-        half - 72
+        x, 640,
+        white, background
     );
 
     smallFont.draw(
         scene,
         "Пока нет данных",
-        x + 36, 714,
-        muted, card,
-        half - 72
-    );
-
-    int right = x + half + 30;
-
-    scene.DrawRectangle(
-        right, 591, half, 165, card
+        x, 685,
+        muted, background
     );
 
     regularFont.draw(
         scene,
         "Достижения",
-        right + 36, 648,
-        white, card,
-        half - 72
-    );
-
-    scene.DrawRectangle(
-        right, 786, half, 150, card
+        x, 780,
+        white, background
     );
 
     regularFont.draw(
         scene,
-        "История активности",
-        right + 36, 843,
-        white, card,
-        half - 72
+        "Активность",
+        x, 890,
+        white, background
     );
 }
 
@@ -561,13 +587,78 @@ void drawInterface(Scene2D& scene) {
     drawFooter(scene);
 }
 
+void changeTab(int direction) {
+
+    if (activeTab == 1) {
+
+        catalogSelected = selected;
+        catalogScroll = scrollRow;
+    }
+
+    activeTab =
+        (activeTab + direction + 4) % 4;
+
+    selected = 0;
+    scrollRow = 0;
+
+    if (activeTab == 1) {
+
+        selected = catalogSelected;
+        scrollRow = catalogScroll;
+    }
+}
+
+void updateCatalogScroll() {
+
+    int count =
+        static_cast<int>(
+            database.visibleCount()
+        );
+
+    if (count <= 0) {
+
+        selected = 0;
+        scrollRow = 0;
+        return;
+    }
+
+    selected = std::max(
+        0,
+        std::min(selected, count - 1)
+    );
+
+    int columns = layout.columns();
+
+    int row = selected / columns;
+
+    if (row < scrollRow)
+        scrollRow = row;
+
+    if (row >= scrollRow + 2)
+        scrollRow = row - 1;
+
+    int totalRows =
+        (count + columns - 1) / columns;
+
+    scrollRow = std::max(
+        0,
+        std::min(
+            scrollRow,
+            std::max(0, totalRows - 2)
+        )
+    );
+}
+
 int main() {
 
     Scene2D scene(1920, 1080, 4);
 
-    if (!scene.Init(64 * 1024 * 1024, 2)) {
+    if (!scene.Init(
+        64 * 1024 * 1024,
+        2
+    )) {
 
-        printf("Graphics initialization failed\n");
+        printf("Graphics init failed\n");
         return 1;
     }
 
@@ -576,7 +667,6 @@ int main() {
         "/app0/assets/fonts/Montserrat-SemiBold.ttf",
         48
     )) {
-        printf("Title font failed\n");
         return 1;
     }
 
@@ -585,7 +675,6 @@ int main() {
         "/app0/assets/fonts/Montserrat-Regular.ttf",
         32
     )) {
-        printf("Regular font failed\n");
         return 1;
     }
 
@@ -594,20 +683,40 @@ int main() {
         "/app0/assets/fonts/Montserrat-Regular.ttf",
         26
     )) {
-        printf("Small font failed\n");
         return 1;
     }
+
+    if (database.load(
+        "/data/gamelist/games.json"
+    )) {
+
+        assetRoot = "/data/gamelist/";
+
+    } else {
+
+        database.load(
+            "/app0/games.json"
+        );
+
+        assetRoot = "/app0/";
+    }
+
+    printf(
+        "Loaded games: %zu\n",
+        database.count()
+    );
 
     int userId = 0;
 
     sceUserServiceInitialize(nullptr);
+
     sceUserServiceGetInitialUser(&userId);
 
     Controller controller;
 
     if (!controller.Init(userId)) {
 
-        printf("Controller initialization failed\n");
+        printf("Controller init failed\n");
         return 1;
     }
 
@@ -618,49 +727,86 @@ int main() {
         if (controller.L3Pressed()) {
 
             layout.toggleSidebar();
-            selected = 0;
+
+            if (activeTab == 1) {
+
+                scrollRow =
+                    selected / layout.columns();
+
+                updateCatalogScroll();
+            }
         }
 
-        if (controller.L1Pressed()) {
+        if (controller.L1Pressed())
+            changeTab(-1);
 
-            activeTab = (activeTab + 3) % 4;
-            selected = 0;
+        if (controller.R1Pressed())
+            changeTab(1);
+
+        if (activeTab == 1) {
+
+            int columns = layout.columns();
+
+            if (controller.DpadLeftPressed())
+                selected--;
+
+            if (controller.DpadRightPressed())
+                selected++;
+
+            if (controller.DpadUpPressed())
+                selected -= columns;
+
+            if (controller.DpadDownPressed())
+                selected += columns;
+
+            updateCatalogScroll();
+
+        } else if (activeTab == 0) {
+
+            if (controller.DpadLeftPressed())
+                selected--;
+
+            if (controller.DpadRightPressed())
+                selected++;
+
+            if (controller.DpadUpPressed()) {
+
+                if (selected >= 10)
+                    selected -= 8;
+
+                else if (selected >= 2)
+                    selected =
+                        selected < 6 ? 0 : 1;
+            }
+
+            if (controller.DpadDownPressed()) {
+
+                if (selected < 2)
+                    selected =
+                        selected == 0 ? 2 : 6;
+
+                else if (selected < 10)
+                    selected += 8;
+            }
+
+            selected = std::max(
+                0,
+                std::min(selected, 17)
+            );
+
+        } else if (activeTab == 2) {
+
+            if (controller.DpadLeftPressed())
+                selected--;
+
+            if (controller.DpadRightPressed())
+                selected++;
+
+            selected = std::max(
+                0,
+                std::min(selected, 5)
+            );
         }
-
-        if (controller.R1Pressed()) {
-
-            activeTab = (activeTab + 1) % 4;
-            selected = 0;
-        }
-
-        int columns =
-            activeTab == 0 ? 8 : layout.columns();
-
-        if (controller.DpadLeftPressed())
-            selected--;
-
-        if (controller.DpadRightPressed())
-            selected++;
-
-        if (controller.DpadUpPressed())
-            selected -= columns;
-
-        if (controller.DpadDownPressed())
-            selected += columns;
-
-        int maximum =
-            activeTab == 0
-            ? 17
-            : layout.columns() * 2 - 1;
-
-        if (activeTab == 3)
-            maximum = 0;
-
-        if (selected < 0)
-            selected = 0;
-
-        if (selected > maximum)
-            selected = maximum;
 
         drawInterface(scene);
 
