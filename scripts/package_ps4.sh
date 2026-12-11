@@ -37,10 +37,7 @@ RIGHT=$(find "$SDK" vendor/openorbis \
   -type f -name right.sprx \
   -print -quit)
 
-if [ -z "$RIGHT" ]; then
-  echo "ERROR: right.sprx not found"
-  exit 1
-fi
+test -n "$RIGHT"
 
 cp "$RIGHT" package/sce_sys/about/right.sprx
 
@@ -129,12 +126,14 @@ echo "Files to package: ${#FILES[@]}"
 
 test -s pkg.gp4
 
-echo "========== VERIFYING GP4 =========="
+echo "========== REPAIRING GP4 DIRECTORY TREE =========="
 
 python3 - <<'PY'
 import xml.etree.ElementTree as ET
+from pathlib import PurePosixPath
 
-root = ET.parse("pkg.gp4").getroot()
+tree = ET.parse("pkg.gp4")
+root = tree.getroot()
 
 files = root.findall(".//file")
 
@@ -156,11 +155,7 @@ required = [
 ]
 
 for path in required:
-    if path not in paths:
-        raise SystemExit(
-            "ERROR: Missing GP4 entry: " + path
-        )
-
+    assert path in paths, f"Missing file: {path}"
     print("OK:", path)
 
 covers = sum(
@@ -173,13 +168,62 @@ images = sum(
     for p in paths
 )
 
+assert covers == 2000
+assert images == 1999
+
 print("Covers:", covers)
 print("Backgrounds:", images)
 
-assert covers == 2000, "Incorrect cover count"
-assert images == 1999, "Incorrect background count"
+old = root.find("rootdir")
 
-print("========== GP4 VERIFIED ==========")
+if old is not None:
+    print("Old directory tree:")
+    print(ET.tostring(old, encoding="unicode"))
+    root.remove(old)
+
+rootdir = ET.SubElement(root, "rootdir")
+
+directories = set()
+
+for path in paths:
+    parent = PurePosixPath(path).parent
+
+    while str(parent) != ".":
+        directories.add(str(parent))
+        parent = parent.parent
+
+nodes = {".": rootdir}
+
+for directory in sorted(
+    directories,
+    key=lambda p: (p.count("/"), p)
+):
+    path = PurePosixPath(directory)
+
+    parent = str(path.parent)
+
+    node = ET.SubElement(
+        nodes[parent],
+        "dir",
+        {"targ_name": path.name}
+    )
+
+    nodes[directory] = node
+
+    print("Directory:", directory)
+
+ET.indent(tree, space="  ")
+
+tree.write(
+    "pkg.gp4",
+    encoding="utf-8",
+    xml_declaration=True
+)
+
+print("New directory tree:")
+print(ET.tostring(rootdir, encoding="unicode"))
+
+print("========== GP4 REPAIRED ==========")
 PY
 
 echo "========== BUILDING PKG =========="
