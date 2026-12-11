@@ -1,0 +1,46 @@
+name: Fetch PS4 Covers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  covers:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install fetchart Pillow
+
+      - name: Restore catalog
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+          key: ps4-catalog-${{ github.run_id }}
+          restore-keys: |
+            ps4-catalog-
+
+      - name: Fetch covers
+        run: python -u scripts/fetch_covers.py
+
+      - name: Upload covers
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps4-covers-test
+          path: |
+            covers/
+            games_with_covers.json
+          retention-days: 1
