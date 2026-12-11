@@ -1,0 +1,31 @@
+
+name: Setup PS4 Graphics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  graphics:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download graphics sources
+        run: bash scripts/setup_graphics.sh
+
+      - name: Upload graphics sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps4-graphics
+          path: |
+            vendor/openorbis/samples/_common/
+            vendor/openorbis/samples/input/
+            vendor/openorbis/samples/fonts/
+          retention-days: 7
+          
