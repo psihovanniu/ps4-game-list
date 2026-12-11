@@ -38,7 +38,7 @@ namespace PS4Library {
             printf("Application started successfully\n");
 
             while (state.running) {
-                usleep(16667);
+                sleep(1);
             }
         }
 
