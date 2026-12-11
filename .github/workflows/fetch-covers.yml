@@ -1,15 +1,33 @@
+
 name: Fetch PS4 Covers
 
 on:
   workflow_dispatch:
+    inputs:
+      covers_limit:
+        description: "Количество обложек"
+        required: true
+        default: "2000"
+        type: choice
+        options:
+          - "20"
+          - "100"
+          - "500"
+          - "1000"
+          - "2000"
+          - "3000"
 
 permissions:
   contents: read
 
+concurrency:
+  group: ps4-covers
+  cancel-in-progress: false
+
 jobs:
   covers:
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 180
 
     steps:
       - name: Checkout
@@ -33,14 +51,54 @@ jobs:
           restore-keys: |
             ps4-catalog-
 
-      - name: Fetch covers
-        run: python -u scripts/fetch_covers.py
+      - name: Check catalog
+        run: |
+          test -s games.json || {
+            echo "ERROR: games.json not found"
+            exit 1
+          }
 
-      - name: Upload covers
-        uses: actions/upload-artifact@v4
+      - name: Restore covers
+        uses: actions/cache/restore@v4
         with:
-          name: ps4-covers-test
           path: |
             covers/
+            ~/.cache/fetchart
+          key: ps4-covers-${{ github.run_id }}
+          restore-keys: |
+            ps4-covers-
+
+      - name: Initialize database
+        run: |
+          if [ ! -d "$HOME/.cache/fetchart" ]; then
+            fetchart --update
+          fi
+
+      - name: Fetch covers
+        env:
+          COVERS_LIMIT: ${{ inputs.covers_limit }}
+          PYTHONUNBUFFERED: "1"
+        run: python -u scripts/fetch_covers.py
+
+      - name: Save cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            covers/
+            ~/.cache/fetchart
+          key: ps4-covers-${{ github.run_id }}
+
+      - name: Upload full catalog
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps4-covers
+          path: |
+            games.json
             games_with_covers.json
+            failed_covers.json
+            covers/
+            images/
           retention-days: 1
+          
