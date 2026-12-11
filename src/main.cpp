@@ -10,6 +10,7 @@
 #include "text.hpp"
 #include "catalog.hpp"
 #include "image_cache.hpp"
+#include "library.hpp"
 
 #include <orbis/UserService.h>
 
@@ -17,6 +18,7 @@ Renderer::Layout layout;
 
 Catalog::Database database;
 Images::Cache imageCache;
+Lib::Store libraryStore;
 
 Text::Font titleFont;
 Text::Font regularFont;
@@ -454,15 +456,51 @@ void drawLibrary(Scene2D& scene) {
         );
     }
 
-    regularFont.drawCentered(
+    int planned  = libraryStore.countByStatus(Lib::Status::Planned);
+    int playing  = libraryStore.countByStatus(Lib::Status::Playing);
+    int completed = libraryStore.countByStatus(Lib::Status::Completed);
+    int dropped  = libraryStore.countByStatus(Lib::Status::Dropped);
+    int favorites = libraryStore.countFavorites();
+    int total = (int)libraryStore.entries.size();
+
+    char buf[128];
+
+    std::snprintf(buf, sizeof(buf),
+        "Всего: %d   В планах: %d   Играю: %d   Прошёл: %d   Бросил: %d   Избранное: %d",
+        total, planned, playing, completed, dropped, favorites);
+
+    smallFont.draw(
         scene,
-        "Твоя библиотека пока пуста",
+        buf,
         layout.contentX(),
-        490,
-        layout.contentWidth(),
+        230,
         secondary,
         background
     );
+
+    if (total == 0) {
+
+        regularFont.drawCentered(
+            scene,
+            "Твоя библиотека пока пуста",
+            layout.contentX(),
+            490,
+            layout.contentWidth(),
+            secondary,
+            background
+        );
+    } else {
+
+        regularFont.drawCentered(
+            scene,
+            "Список игр появится в следующем шаге v0.4",
+            layout.contentX(),
+            490,
+            layout.contentWidth(),
+            muted,
+            background
+        );
+    }
 }
 
 void drawProfile(Scene2D& scene) {
@@ -499,11 +537,18 @@ void drawProfile(Scene2D& scene) {
         white, background
     );
 
-    const char* stats[] = {
-        "В библиотеке: 0",
-        "Пройдено: 0",
-        "Избранное: 0"
-    };
+    int inLib    = (int)libraryStore.entries.size();
+    int completed = libraryStore.countByStatus(Lib::Status::Completed);
+    int favorites = libraryStore.countFavorites();
+
+    char s1[64];
+    char s2[64];
+    char s3[64];
+    std::snprintf(s1, sizeof(s1), "В библиотеке: %d", inLib);
+    std::snprintf(s2, sizeof(s2), "Пройдено: %d", completed);
+    std::snprintf(s3, sizeof(s3), "Избранное: %d", favorites);
+
+    const char* stats[] = { s1, s2, s3 };
 
     int width =
         (layout.contentWidth() - 40) / 3;
@@ -704,6 +749,21 @@ int main() {
     printf(
         "Loaded games: %zu\n",
         database.count()
+    );
+
+    std::string libPath = assetRoot + "library.json";
+
+    if (!libraryStore.load(libPath)) {
+
+        printf(
+            "Library load failed: %s\n",
+            libraryStore.errorMsg.c_str()
+        );
+    }
+
+    printf(
+        "Library entries: %zu\n",
+        libraryStore.entries.size()
     );
 
     int userId = 0;
