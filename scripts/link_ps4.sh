@@ -7,7 +7,30 @@ SDK="${OO_PS4_TOOLCHAIN:?SDK not configured}"
 
 TOOLS="$SDK/bin/linux"
 
+COMMON="vendor/openorbis/samples/_common"
+
 mkdir -p build
+
+echo "========== COMPILING COMPATIBILITY MODULE =========="
+
+clang++ \
+  --target=x86_64-pc-freebsd12-elf \
+  --sysroot="$SDK" \
+  -isystem "$SDK/include" \
+  -isystem "$SDK/include/c++/v1" \
+  -I "$COMMON" \
+  -I src \
+  -std=gnu++17 \
+  -D_GNU_SOURCE \
+  -D_DEFAULT_SOURCE \
+  -DGRAPHICS_USES_FONT \
+  -O2 \
+  -fPIC \
+  -funwind-tables \
+  -c src/compat.cpp \
+  -o build/compat.o
+
+test -s build/compat.o
 
 echo "========== LINKING PS4 LIBRARY =========="
 
@@ -21,6 +44,7 @@ ld.lld \
   build/graphics.o \
   build/controller.o \
   build/image_decoder.o \
+  build/compat.o \
   -lc \
   -lkernel \
   -lc++ \
