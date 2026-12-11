@@ -9,7 +9,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 45
+
+    env:
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
 
     steps:
       - name: Checkout
@@ -18,8 +21,12 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
+
           sudo apt-get install -y \
-            clang lld llvm curl python3-pip
+            clang lld llvm curl \
+            python3-pip libicu70
+
+          python3 -m pip install pillow
 
       - name: Download OpenOrbis
         run: |
@@ -83,7 +90,9 @@ jobs:
           catalog = Path("games.json")
 
           if not catalog.exists():
-              raise SystemExit("ERROR: Catalog cache not found")
+              raise SystemExit(
+                  "ERROR: Catalog cache not found"
+              )
 
           with catalog.open(encoding="utf-8") as f:
               data = json.load(f)
@@ -119,8 +128,6 @@ jobs:
           print(f"Games: {len(games)}")
           print(f"Covers: {len(games) - len(missing_covers)}")
           print(f"Backgrounds: {len(games) - len(missing_images)}")
-          print(f"Missing covers: {len(missing_covers)}")
-          print(f"Missing backgrounds: {len(missing_images)}")
 
           assert not missing_covers, \
               f"Missing covers: {missing_covers[:20]}"
@@ -154,6 +161,7 @@ jobs:
               -DGRAPHICS_USES_FONT \
               -O2 \
               -fPIC \
+              -funwind-tables \
               -c "$1" \
               -o "$2"
 
@@ -173,30 +181,52 @@ jobs:
 
           echo "========== COMPILATION COMPLETE =========="
 
-      - name: Verify build
+      - name: Verify compiled modules
         run: |
           test -s build/main.o
           test -s build/graphics.o
           test -s build/controller.o
           test -s build/image_decoder.o
 
-          test -s assets/fonts/Montserrat-Regular.ttf
-          test -s assets/fonts/Montserrat-SemiBold.ttf
-
-          echo "========== MODULES =========="
           ls -lh build/
 
-          echo "========== ASSET SIZE =========="
-          du -sh games.json covers/ images/ assets/fonts/
+      - name: Link PS4 application
+        run: bash scripts/link_ps4.sh
+
+      - name: Build PS4 PKG
+        run: bash scripts/package_ps4.sh
+
+      - name: Verify final package
+        run: |
+          test -s build/eboot.bin
+
+          PKG=$(find dist -name '*.pkg' -print -quit)
+
+          test -n "$PKG"
+          test -s "$PKG"
+
+          echo "========== FINAL PACKAGE =========="
+          ls -lh dist/
+
+          echo "========== CHECKSUM =========="
+          sha256sum -c dist/SHA256SUMS.txt
 
           echo "========== ALL CHECKS PASSED =========="
 
-      - name: Upload build
+      - name: Upload PS4 PKG
         uses: actions/upload-artifact@v4
         with:
-          name: ps4-library-v0.2
-          path: |
-            build/
-            assets/fonts/
+          name: PS4-Library-v0.3-PKG
+          path: dist/
+          compression-level: 0
+          retention-days: 7
+
+      - name: Upload debug files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Library-Debug
+          path: build/
+          if-no-files-found: ignore
           retention-days: 7
           
