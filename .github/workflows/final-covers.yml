@@ -1,0 +1,107 @@
+name: Final Cover Recovery
+
+on:
+  workflow_dispatch:
+    inputs:
+      final_limit:
+        description: "Количество оставшихся игр"
+        required: true
+        default: "100"
+        type: choice
+        options:
+          - "10"
+          - "100"
+          - "500"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ps4-covers
+  cancel-in-progress: false
+
+jobs:
+  final-covers:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install requests Pillow fetchart
+          sudo apt-get install -y fonts-dejavu-core
+
+      - name: Restore catalog
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+          key: ps4-catalog-${{ github.run_id }}
+          restore-keys: |
+            ps4-catalog-
+
+      - name: Restore covers
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            covers/
+            ~/.cache/fetchart
+          key: ps4-covers-${{ github.run_id }}
+          restore-keys: |
+            ps4-covers-
+
+      - name: Check existing data
+        run: |
+          test -s games.json
+          test -d covers
+          COUNT=$(find covers -name '*.jpg' | wc -l)
+          echo "Existing covers: $COUNT"
+          if [ "$COUNT" -lt 1919 ]; then
+            echo "ERROR: Previous cover cache incomplete"
+            exit 1
+          fi
+
+      - name: Initialize database
+        run: |
+          if [ ! -d "$HOME/.cache/fetchart" ]; then
+            fetchart --update
+          fi
+
+      - name: Final recovery
+        env:
+          FINAL_LIMIT: ${{ inputs.final_limit }}
+          PYTHONUNBUFFERED: "1"
+        run: python -u scripts/final_covers.py
+
+      - name: Save cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            covers/
+            ~/.cache/fetchart
+          key: ps4-covers-${{ github.run_id }}
+
+      - name: Upload final catalog
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps4-library-final
+          path: |
+            games.json
+            games_with_covers.json
+            failed_covers.json
+            fallback_covers.json
+            covers/
+            images/
+          retention-days: 1
+          
