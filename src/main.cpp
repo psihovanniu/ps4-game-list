@@ -1,7 +1,9 @@
 #include <cstdio>
 #include <cstdint>
 #include <string>
+#include <vector>
 #include <algorithm>
+#include <sys/stat.h>
 
 #include "graphics.h"
 #include "controller.h"
@@ -11,6 +13,8 @@
 #include "catalog.hpp"
 #include "image_cache.hpp"
 #include "library.hpp"
+#include "input.hpp"
+#include "game_page.hpp"
 
 #include <orbis/UserService.h>
 
@@ -19,6 +23,9 @@ Renderer::Layout layout;
 Catalog::Database database;
 Images::Cache imageCache;
 Lib::Store libraryStore;
+
+Input::State input;
+GamePage::State page;
 
 Text::Font titleFont;
 Text::Font regularFont;
@@ -32,6 +39,12 @@ int catalogSelected = 0;
 int catalogScroll = 0;
 
 std::string assetRoot = "/app0/";
+
+// User data always lives in /data (the app folder is read-only).
+const char* LIBRARY_DIR = "/data/gamelist";
+const char* LIBRARY_PATH = "/data/gamelist/library.json";
+
+bool saveFailed = false;
 
 Color background = {16, 16, 24};
 Color sidebar = {24, 24, 34};
@@ -210,6 +223,47 @@ void drawFooter(Scene2D& scene) {
             labels[i],
             r.x + bw + 16,
             r.y + 62,
+            white,
+            sidebar
+        );
+    }
+}
+
+// Footer for the game page: fixed positions, because the sidebar is hidden.
+void drawPageFooter(Scene2D& scene) {
+
+    Renderer::Rectangle bar = { 0, 972, 1920, 108 };
+
+    rectangle(scene, bar, sidebar);
+
+    const char* buttons[] = { "X", "O", "D-pad" };
+    const char* labels[] = { "Выбрать", "Назад", "Читать" };
+    Color colors[] = { blue, red, secondary };
+    int widths[] = { 66, 66, 130 };
+
+    for (int i = 0; i < 3; i++) {
+
+        int x = 80 + i * 360;
+
+        Renderer::Rectangle button = { x, 1000, widths[i], 48 };
+
+        rectangle(scene, button, colors[i]);
+
+        smallFont.drawCentered(
+            scene,
+            buttons[i],
+            button.x,
+            button.y + 33,
+            widths[i],
+            background,
+            colors[i]
+        );
+
+        smallFont.draw(
+            scene,
+            labels[i],
+            x + widths[i] + 16,
+            1034,
             white,
             sidebar
         );
@@ -604,9 +658,212 @@ void drawProfile(Scene2D& scene) {
     );
 }
 
+std::string joinList(const std::vector<std::string>& items) {
+
+    std::string result;
+
+    for (size_t i = 0; i < items.size(); i++) {
+
+        if (i > 0)
+            result += ", ";
+
+        result += items[i];
+    }
+
+    return result;
+}
+
+void drawGamePage(Scene2D& scene) {
+
+    const Catalog::Game* game = database.findById(page.gameId);
+
+    if (!game)
+        return;
+
+    Lib::Entry entry = libraryStore.get(game->id);
+
+    // vertical cover (left)
+    Renderer::Rectangle coverRect = { 80, 80, 300, 450 };
+
+    rectangle(scene, coverRect, card);
+
+    if (!imageCache.draw(scene, assetRoot + game->cover, coverRect)) {
+
+        smallFont.drawCentered(
+            scene,
+            game->name.c_str(),
+            coverRect.x,
+            coverRect.y + coverRect.height / 2,
+            coverRect.width,
+            white,
+            card
+        );
+    }
+
+    // horizontal background image (right)
+    Renderer::Rectangle imageRect = { 1100, 80, 740, 416 };
+
+    rectangle(scene, imageRect, card);
+
+    imageCache.draw(scene, assetRoot + game->image, imageRect);
+
+    // title, year, rating, genres (middle)
+    titleFont.draw(
+        scene,
+        game->name.c_str(),
+        430, 150,
+        white, background,
+        640
+    );
+
+    std::string meta;
+
+    if (game->year > 0)
+        meta += std::to_string(game->year);
+
+    if (game->rating > 0.0f) {
+
+        char rating[48];
+
+        std::snprintf(
+            rating,
+            sizeof(rating),
+            "Рейтинг RAWG: %.1f / 5",
+            static_cast<double>(game->rating)
+        );
+
+        if (!meta.empty())
+            meta += "  ·  ";
+
+        meta += rating;
+    }
+
+    if (!meta.empty()) {
+
+        regularFont.draw(
+            scene,
+            meta.c_str(),
+            430, 215,
+            secondary, background,
+            640
+        );
+    }
+
+    std::string genres = joinList(game->genres);
+
+    if (!genres.empty()) {
+
+        smallFont.draw(
+            scene,
+            genres.c_str(),
+            430, 265,
+            muted, background,
+            640
+        );
+    }
+
+    // status and favorite buttons
+    Renderer::Rectangle statusButton = { 430, 310, 315, 64 };
+    Renderer::Rectangle favoriteButton = { 765, 310, 315, 64 };
+
+    Color statusColor = page.focus == 0 ? accent : card;
+    Color favoriteColor = page.focus == 1 ? accent : card;
+
+    rectangle(scene, statusButton, statusColor);
+    rectangle(scene, favoriteButton, favoriteColor);
+
+    std::string statusText =
+        entry.status == 0
+        ? std::string("Добавить в список")
+        : std::string("Статус: ") + GamePage::statusLabel(entry.status);
+
+    smallFont.drawCentered(
+        scene,
+        statusText.c_str(),
+        statusButton.x,
+        statusButton.y + 42,
+        statusButton.width,
+        white,
+        statusColor
+    );
+
+    smallFont.drawCentered(
+        scene,
+        entry.favorite ? "В избранном" : "В избранное",
+        favoriteButton.x,
+        favoriteButton.y + 42,
+        favoriteButton.width,
+        white,
+        favoriteColor
+    );
+
+    if (saveFailed) {
+
+        smallFont.draw(
+            scene,
+            "Не удалось сохранить библиотеку",
+            430, 415,
+            red, background,
+            650
+        );
+    }
+
+    // description panel (bottom)
+    Renderer::Rectangle panel = { 80, 560, 1760, 380 };
+
+    rectangle(scene, panel, card);
+
+    if (page.lines.empty()) {
+
+        smallFont.draw(
+            scene,
+            "Описание отсутствует",
+            110, 612,
+            muted, card
+        );
+
+    } else {
+
+        for (int i = 0; i < GamePage::VISIBLE_LINES; i++) {
+
+            size_t index = static_cast<size_t>(page.descLine + i);
+
+            if (index >= page.lines.size())
+                break;
+
+            smallFont.draw(
+                scene,
+                page.lines[index].c_str(),
+                110, 612 + i * 40,
+                white, card,
+                1700
+            );
+        }
+
+        if (page.descLine + GamePage::VISIBLE_LINES
+            < static_cast<int>(page.lines.size())) {
+
+            smallFont.draw(
+                scene,
+                "Вниз: ещё",
+                1640, 920,
+                muted, card,
+                180
+            );
+        }
+    }
+}
+
 void drawInterface(Scene2D& scene) {
 
     scene.FrameBufferFill(background);
+
+    if (page.open) {
+
+        drawGamePage(scene);
+        drawPageFooter(scene);
+        return;
+    }
 
     drawSidebar(scene);
 
@@ -694,6 +951,75 @@ void updateCatalogScroll() {
     );
 }
 
+void openGamePage(const Catalog::Game* game) {
+
+    if (!game)
+        return;
+
+    GamePage::openPage(
+        page,
+        smallFont,
+        game->id,
+        game->description,
+        activeTab,
+        selected,
+        scrollRow,
+        1700
+    );
+}
+
+void closeGamePage() {
+
+    activeTab = page.sourceTab;
+    selected = page.sourceSelected;
+    scrollRow = page.sourceScroll;
+
+    GamePage::closePage(page);
+
+    if (activeTab == 1)
+        updateCatalogScroll();
+}
+
+void saveLibrary() {
+
+    saveFailed = !libraryStore.save();
+}
+
+void removeEmptyEntry(int id) {
+
+    auto it = libraryStore.entries.find(id);
+
+    if (it != libraryStore.entries.end() &&
+        it->second.status == 0 &&
+        !it->second.favorite) {
+
+        libraryStore.entries.erase(it);
+    }
+}
+
+void cycleStatus(int id) {
+
+    Lib::Entry entry = libraryStore.get(id);
+
+    int next = GamePage::nextStatus(entry.status);
+
+    libraryStore.setStatus(
+        id,
+        static_cast<Lib::Status>(next)
+    );
+
+    removeEmptyEntry(id);
+    saveLibrary();
+}
+
+void toggleFavorite(int id) {
+
+    libraryStore.toggleFavorite(id);
+
+    removeEmptyEntry(id);
+    saveLibrary();
+}
+
 int main() {
 
     Scene2D scene(1920, 1080, 4);
@@ -731,151 +1057,4 @@ int main() {
         return 1;
     }
 
-    if (database.load(
-        "/data/gamelist/games.json"
-    )) {
-
-        assetRoot = "/data/gamelist/";
-
-    } else {
-
-        database.load(
-            "/app0/games.json"
-        );
-
-        assetRoot = "/app0/";
-    }
-
-    printf(
-        "Loaded games: %zu\n",
-        database.count()
-    );
-
-    std::string libPath = assetRoot + "library.json";
-
-    if (!libraryStore.load(libPath)) {
-
-        printf(
-            "Library load failed: %s\n",
-            libraryStore.errorMsg.c_str()
-        );
-    }
-
-    printf(
-        "Library entries: %zu\n",
-        libraryStore.entries.size()
-    );
-
-    int userId = 0;
-
-    sceUserServiceInitialize(nullptr);
-
-    sceUserServiceGetInitialUser(&userId);
-
-    Controller controller;
-
-    if (!controller.Init(userId)) {
-
-        printf("Controller init failed\n");
-        return 1;
-    }
-
-    int frame = 0;
-
-    while (true) {
-
-        if (controller.L3Pressed()) {
-
-            layout.toggleSidebar();
-
-            if (activeTab == 1) {
-
-                scrollRow =
-                    selected / layout.columns();
-
-                updateCatalogScroll();
-            }
-        }
-
-        if (controller.L1Pressed())
-            changeTab(-1);
-
-        if (controller.R1Pressed())
-            changeTab(1);
-
-        if (activeTab == 1) {
-
-            int columns = layout.columns();
-
-            if (controller.DpadLeftPressed())
-                selected--;
-
-            if (controller.DpadRightPressed())
-                selected++;
-
-            if (controller.DpadUpPressed())
-                selected -= columns;
-
-            if (controller.DpadDownPressed())
-                selected += columns;
-
-            updateCatalogScroll();
-
-        } else if (activeTab == 0) {
-
-            if (controller.DpadLeftPressed())
-                selected--;
-
-            if (controller.DpadRightPressed())
-                selected++;
-
-            if (controller.DpadUpPressed()) {
-
-                if (selected >= 10)
-                    selected -= 8;
-
-                else if (selected >= 2)
-                    selected =
-                        selected < 6 ? 0 : 1;
-            }
-
-            if (controller.DpadDownPressed()) {
-
-                if (selected < 2)
-                    selected =
-                        selected == 0 ? 2 : 6;
-
-                else if (selected < 10)
-                    selected += 8;
-            }
-
-            selected = std::max(
-                0,
-                std::min(selected, 17)
-            );
-
-        } else if (activeTab == 2) {
-
-            if (controller.DpadLeftPressed())
-                selected--;
-
-            if (controller.DpadRightPressed())
-                selected++;
-
-            selected = std::max(
-                0,
-                std::min(selected, 5)
-            );
-        }
-
-        drawInterface(scene);
-
-        scene.SubmitFlip(frame);
-        scene.FrameWait(frame);
-        scene.FrameBufferSwap();
-
-        frame++;
-    }
-
-    return 0;
-}
+    if (database.load
