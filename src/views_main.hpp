@@ -529,23 +529,29 @@ void drawProfile(Scene2D& scene) {
         white, background
     );
 
-    int inLib    = libraryStore.countByStatus(Lib::Status::Planned);
+    int planned = libraryStore.countByStatus(Lib::Status::Planned);
+    int playing = libraryStore.countByStatus(Lib::Status::Playing);
     int completed = libraryStore.countByStatus(Lib::Status::Completed);
+    int dropped = libraryStore.countByStatus(Lib::Status::Dropped);
     int favorites = libraryStore.countFavorites();
 
     char s1[64];
     char s2[64];
     char s3[64];
-    std::snprintf(s1, sizeof(s1), "В планах: %d", inLib);
-    std::snprintf(s2, sizeof(s2), "Пройдено: %d", completed);
-    std::snprintf(s3, sizeof(s3), "Избранное: %d", favorites);
+    char s4[64];
+    char s5[64];
+    std::snprintf(s1, sizeof(s1), "В планах: %d", planned);
+    std::snprintf(s2, sizeof(s2), "Играю: %d", playing);
+    std::snprintf(s3, sizeof(s3), "Пройдено: %d", completed);
+    std::snprintf(s4, sizeof(s4), "Брошено: %d", dropped);
+    std::snprintf(s5, sizeof(s5), "Избранное: %d", favorites);
 
-    const char* stats[] = { s1, s2, s3 };
+    const char* stats[] = { s1, s2, s3, s4, s5 };
 
     int width =
-        (layout.contentWidth() - 40) / 3;
+        (layout.contentWidth() - 80) / 5;
 
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 5; i++) {
 
         Renderer::Rectangle r = {
             x + i * (width + 20),
