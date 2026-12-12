@@ -200,10 +200,10 @@ void toggleFavorite(int id) {
     saveLibrary();
 }
 
-// Writes progress lines to /data/gamelist/boot.log so we can see where it stops.
+// Writes progress lines to /data/ps4lib_boot.log so we can see where it stops.
 static void logStep(const char* msg) {
 
-    FILE* f = std::fopen("/data/gamelist/boot.log", "a");
+    FILE* f = std::fopen("/data/ps4lib_boot.log", "a");
 
     if (!f)
         return;
@@ -217,7 +217,7 @@ int main() {
     mkdir(LIBRARY_DIR, 0777);
 
     {
-        FILE* f = std::fopen("/data/gamelist/boot.log", "w");
+        FILE* f = std::fopen("/data/ps4lib_boot.log", "w");
 
         if (f)
             std::fclose(f);
