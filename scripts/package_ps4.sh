@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 
 set -euo pipefail
@@ -9,7 +8,7 @@ TOOLS="$SDK/bin/linux"
 ROOT="$(pwd)"
 
 TITLE="PS4 Library"
-VERSION="01.00"
+VERSION="01.04"
 TITLE_ID="BREW02000"
 CONTENT_ID="IV0000-BREW02000_00-PS4LIBRARY000000"
 
@@ -18,6 +17,7 @@ export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 echo "========== PREPARING PACKAGE =========="
 
 mkdir -p package/sce_sys/about
+mkdir -p package/sce_module
 mkdir -p package/assets/fonts
 mkdir -p dist
 
@@ -40,6 +40,28 @@ RIGHT=$(find "$SDK" vendor/openorbis \
 test -n "$RIGHT"
 
 cp "$RIGHT" package/sce_sys/about/right.sprx
+
+echo "========== COPYING SYSTEM MODULES =========="
+
+# The OpenOrbis libc and Fios2 modules must ship inside the package
+# (sce_module/), exactly like in the official samples.
+for MOD in libc.prx libSceFios2.prx; do
+
+  SRC="$SDK/samples/hello_world/sce_module/$MOD"
+
+  if [ ! -s "$SRC" ]; then
+    SRC=$(find "$SDK" vendor/openorbis \
+      -type f -name "$MOD" \
+      -print -quit)
+  fi
+
+  test -n "$SRC"
+  test -s "$SRC"
+
+  cp "$SRC" "package/sce_module/$MOD"
+
+  echo "OK: $MOD from $SRC"
+done
 
 echo "========== CREATING ICON =========="
 
@@ -111,7 +133,7 @@ echo "========== CREATING GP4 =========="
 
 mapfile -t FILES < <(
   find eboot.bin games.json \
-    sce_sys assets covers images \
+    sce_sys sce_module assets covers images \
     -type f \
     ! -name cover_sources.json \
     | sort
@@ -150,6 +172,8 @@ required = [
     "sce_sys/param.sfo",
     "sce_sys/icon0.png",
     "sce_sys/about/right.sprx",
+    "sce_module/libc.prx",
+    "sce_module/libSceFios2.prx",
     "assets/fonts/Montserrat-Regular.ttf",
     "assets/fonts/Montserrat-SemiBold.ttf"
 ]
