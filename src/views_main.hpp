@@ -529,14 +529,14 @@ void drawProfile(Scene2D& scene) {
         white, background
     );
 
-    int inLib    = (int)libraryStore.entries.size();
+    int inLib    = libraryStore.countByStatus(Lib::Status::Planned);
     int completed = libraryStore.countByStatus(Lib::Status::Completed);
     int favorites = libraryStore.countFavorites();
 
     char s1[64];
     char s2[64];
     char s3[64];
-    std::snprintf(s1, sizeof(s1), "В библиотеке: %d", inLib);
+    std::snprintf(s1, sizeof(s1), "В планах: %d", inLib);
     std::snprintf(s2, sizeof(s2), "Пройдено: %d", completed);
     std::snprintf(s3, sizeof(s3), "Избранное: %d", favorites);
 
