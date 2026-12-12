@@ -4,6 +4,7 @@
 #include <vector>
 #include <algorithm>
 #include <sys/stat.h>
+#include <ctime>
 
 #include "graphics.h"
 #include "controller.h"
@@ -199,7 +200,30 @@ void toggleFavorite(int id) {
     saveLibrary();
 }
 
+// Writes progress lines to /data/gamelist/boot.log so we can see where it stops.
+static void logStep(const char* msg) {
+
+    FILE* f = std::fopen("/data/gamelist/boot.log", "a");
+
+    if (!f)
+        return;
+
+    std::fprintf(f, "[%ld] %s\n", static_cast<long>(std::time(nullptr)), msg);
+    std::fclose(f);
+}
+
 int main() {
+
+    mkdir(LIBRARY_DIR, 0777);
+
+    {
+        FILE* f = std::fopen("/data/gamelist/boot.log", "w");
+
+        if (f)
+            std::fclose(f);
+    }
+
+    logStep("start v0.4");
 
     Scene2D scene(1920, 1080, 4);
 
@@ -209,14 +233,18 @@ int main() {
     )) {
 
         printf("Graphics init failed\n");
+        logStep("FAIL graphics init");
         return 1;
     }
+
+    logStep("graphics ok");
 
     if (!titleFont.load(
         scene,
         "/app0/assets/fonts/Montserrat-SemiBold.ttf",
         48
     )) {
+        logStep("FAIL font load");
         return 1;
     }
 
@@ -225,6 +253,7 @@ int main() {
         "/app0/assets/fonts/Montserrat-Regular.ttf",
         32
     )) {
+        logStep("FAIL font load");
         return 1;
     }
 
@@ -233,8 +262,11 @@ int main() {
         "/app0/assets/fonts/Montserrat-Regular.ttf",
         26
     )) {
+        logStep("FAIL font load");
         return 1;
     }
+
+    logStep("fonts ok");
 
     if (database.load(
         "/data/gamelist/games.json"
@@ -256,7 +288,11 @@ int main() {
         database.count()
     );
 
-    mkdir(LIBRARY_DIR, 0777);
+    {
+        char msg[160];
+        std::snprintf(msg, sizeof(msg), "catalog games=%zu root=%s", database.count(), assetRoot.c_str());
+        logStep(msg);
+    }
 
     if (!libraryStore.load(LIBRARY_PATH)) {
 
@@ -271,6 +307,8 @@ int main() {
         libraryStore.entries.size()
     );
 
+    logStep("library ok");
+
     int userId = 0;
 
     sceUserServiceInitialize(nullptr);
@@ -282,8 +320,11 @@ int main() {
     if (!controller.Init(userId)) {
 
         printf("Controller init failed\n");
+        logStep("FAIL controller init");
         return 1;
     }
+
+    logStep("controller ok, entering loop");
 
     int frame = 0;
 
@@ -452,8 +493,14 @@ int main() {
 
         if (dirty > 0) {
 
+            if (frame < 4)
+                logStep("draw begin");
+
             drawInterface(scene);
             dirty--;
+
+            if (frame < 4)
+                logStep("draw done");
         }
 
         scene.SubmitFlip(frame);
