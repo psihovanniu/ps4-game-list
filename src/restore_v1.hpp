@@ -471,3 +471,67 @@ namespace RestoreV1 {
                     file.path !=
                         "/data/gamelist/progression.json"
                 ) {
+                    return false;
+                }
+
+                if (!item.contains("existed") ||
+                    !item["existed"].is_boolean() ||
+                    !item.contains("previous") ||
+                    !item["previous"].is_string()) {
+                    return false;
+                }
+
+                file.existed =
+                    item["existed"].get<bool>();
+
+                file.previous =
+                    item["previous"].get<std::string>();
+
+                for (const auto& existing : files) {
+                    if (existing.path == file.path)
+                        return false;
+                }
+
+                files.push_back(file);
+            }
+
+            if (!rollback(files))
+                return false;
+
+            for (const auto& file : files) {
+
+                if (file.existed) {
+
+                    std::string check;
+
+                    if (!Lib::Store::readFile(
+                        file.path, check
+                    ) || check != file.previous) {
+                        return false;
+                    }
+
+                } else {
+
+                    errno = 0;
+
+                    if (access(
+                        file.path.c_str(), F_OK
+                    ) == 0 || errno != ENOENT) {
+                        return false;
+                    }
+                }
+            }
+
+            if (unlink(path.c_str()) != 0 &&
+                errno != ENOENT) {
+                return false;
+            }
+
+            return true;
+
+        } catch (...) {
+            return false;
+        }
+    }
+
+}
