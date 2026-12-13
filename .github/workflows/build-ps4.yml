@@ -254,7 +254,7 @@ jobs:
       - name: Upload PS4 PKG
         uses: actions/upload-artifact@v4
         with:
-          name: PS4-Library-v0.5-PKG
+          name: PS4-Library-v0.6-PKG
           path: dist/
           compression-level: 0
           retention-days: 7
