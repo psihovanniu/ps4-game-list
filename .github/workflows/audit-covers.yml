@@ -1,0 +1,57 @@
+name: Audit PS4 Covers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: python3 -m pip install pillow
+
+      - name: Restore game catalog
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+          key: ps4-catalog-${{ github.run_id }}
+          restore-keys: |
+            ps4-catalog-
+
+      - name: Restore game covers
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            covers/
+            ~/.cache/fetchart
+          key: ps4-covers-${{ github.run_id }}
+          restore-keys: |
+            ps4-covers-
+
+      - name: Verify files
+        run: |
+          test -s games.json
+          test -d covers
+          echo "Catalog and covers ready"
+
+      - name: Audit all covers
+        run: python3 scripts/audit_covers.py
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Cover-Audit
+          path: cover_audit.json
+          retention-days: 7
+          if-no-files-found: error
+          
