@@ -11,6 +11,29 @@ COMMON="vendor/openorbis/samples/_common"
 
 mkdir -p build
 
+echo "========== CHECKING SDK LIBRARIES =========="
+
+for LIB in \
+  SceVideoOut \
+  SceSysmodule \
+  SceFreeType \
+  ScePad \
+  SceUserService \
+  SceImeDialog
+do
+
+  if [ ! -f "$SDK/lib/lib${LIB}.a" ] && \
+     [ ! -f "$SDK/lib/lib${LIB}.so" ]; then
+
+    echo "ERROR: Missing SDK library: $LIB"
+    exit 1
+
+  fi
+
+  echo "OK: $LIB"
+
+done
+
 echo "========== COMPILING COMPATIBILITY MODULE =========="
 
 clang++ \
@@ -32,7 +55,7 @@ clang++ \
 
 test -s build/compat.o
 
-echo "========== LINKING PS4 LIBRARY =========="
+echo "========== LINKING PS4 LIBRARY V0.6 =========="
 
 ld.lld \
   -m elf_x86_64 \
@@ -53,6 +76,7 @@ ld.lld \
   -lSceFreeType \
   -lScePad \
   -lSceUserService \
+  -lSceImeDialog \
   "$SDK/lib/crt1.o" \
   -o build/ps4-library.elf
 
