@@ -5,6 +5,7 @@ std::string joinList(const std::vector<std::string>& items) {
     std::string result;
 
     for (size_t i = 0; i < items.size(); i++) {
+
         if (i > 0)
             result += ", ";
 
@@ -14,51 +15,142 @@ std::string joinList(const std::vector<std::string>& items) {
     return result;
 }
 
+// Перенос длинного названия с поддержкой UTF-8.
+void drawGameTitle(
+    Scene2D& scene,
+    const std::string& name
+) {
+
+    const int maxWidth = 640;
+
+    if (titleFont.measure(name.c_str()) <= maxWidth) {
+
+        titleFont.draw(
+            scene, name.c_str(),
+            430, 135,
+            white, background,
+            maxWidth
+        );
+
+        return;
+    }
+
+    size_t split = 0;
+    size_t lastSpace = std::string::npos;
+
+    const char* begin = name.c_str();
+    const char* p = begin;
+
+    while (*p) {
+
+        size_t previous =
+            static_cast<size_t>(p - begin);
+
+        Text::nextChar(p);
+
+        size_t current =
+            static_cast<size_t>(p - begin);
+
+        std::string part = name.substr(0, current);
+
+        if (titleFont.measure(part.c_str()) > maxWidth)
+            break;
+
+        split = current;
+
+        if (name[previous] == ' ')
+            lastSpace = previous;
+    }
+
+    if (lastSpace != std::string::npos &&
+        lastSpace > 0) {
+
+        split = lastSpace;
+    }
+
+    if (split == 0) {
+
+        titleFont.draw(
+            scene, name.c_str(),
+            430, 135,
+            white, background,
+            maxWidth
+        );
+
+        return;
+    }
+
+    std::string first = name.substr(0, split);
+    std::string second = name.substr(split);
+
+    while (!second.empty() && second[0] == ' ')
+        second.erase(0, 1);
+
+    titleFont.draw(
+        scene, first.c_str(),
+        430, 135,
+        white, background,
+        maxWidth
+    );
+
+    titleFont.draw(
+        scene, second.c_str(),
+        430, 190,
+        white, background,
+        maxWidth
+    );
+}
+
 void drawGamePage(Scene2D& scene) {
 
-    logStep("PAGE 1: find game");
-
-    const Catalog::Game* game = database.findById(page.gameId);
+    const Catalog::Game* game =
+        database.findById(page.gameId);
 
     if (!game)
         return;
 
     Lib::Entry entry = libraryStore.get(game->id);
 
-    logStep("PAGE 2: cover");
+    // Обложка игры.
+    Renderer::Rectangle coverRect = {
+        80, 80, 300, 450
+    };
 
-    Renderer::Rectangle coverRect = {80, 80, 300, 450};
     rectangle(scene, coverRect, card);
 
-    if (!imageCache.draw(scene, assetRoot + game->cover, coverRect)) {
+    if (!imageCache.draw(
+        scene,
+        assetRoot + game->cover,
+        coverRect
+    )) {
+
         smallFont.drawCentered(
             scene,
             game->name.c_str(),
             coverRect.x,
             coverRect.y + coverRect.height / 2,
             coverRect.width,
-            white,
-            card
+            white, card
         );
     }
 
-    logStep("PAGE 3: background image");
+    // Фоновое изображение.
+    Renderer::Rectangle imageRect = {
+        1100, 80, 740, 416
+    };
 
-    Renderer::Rectangle imageRect = {1100, 80, 740, 416};
     rectangle(scene, imageRect, card);
 
-    imageCache.draw(scene, assetRoot + game->image, imageRect);
-
-    logStep("PAGE 4: title");
-
-    titleFont.draw(
+    imageCache.draw(
         scene,
-        game->name.c_str(),
-        430, 150,
-        white, background,
-        640
+        assetRoot + game->image,
+        imageRect
     );
 
+    // Название игры.
+    drawGameTitle(scene, game->name);
+
+    // Год и рейтинг.
     std::string meta;
 
     if (game->year > 0)
@@ -66,7 +158,7 @@ void drawGamePage(Scene2D& scene) {
 
     if (game->rating > 0.0f) {
 
-        char rating[48];
+        char rating[64];
 
         std::snprintf(
             rating,
@@ -82,34 +174,44 @@ void drawGamePage(Scene2D& scene) {
     }
 
     if (!meta.empty()) {
+
         regularFont.draw(
             scene,
             meta.c_str(),
-            430, 215,
+            430, 245,
             secondary, background,
             640
         );
     }
 
+    // Жанры.
     std::string genres = joinList(game->genres);
 
     if (!genres.empty()) {
+
         smallFont.draw(
             scene,
             genres.c_str(),
-            430, 265,
+            430, 290,
             muted, background,
             640
         );
     }
 
-    logStep("PAGE 5: buttons");
+    // Статус и избранное.
+    Renderer::Rectangle statusButton = {
+        430, 335, 315, 64
+    };
 
-    Renderer::Rectangle statusButton = {430, 310, 315, 64};
-    Renderer::Rectangle favoriteButton = {765, 310, 315, 64};
+    Renderer::Rectangle favoriteButton = {
+        765, 335, 315, 64
+    };
 
-    Color statusColor = page.focus == 0 ? accent : card;
-    Color favoriteColor = page.focus == 1 ? accent : card;
+    Color statusColor =
+        page.focus == 0 ? accent : card;
+
+    Color favoriteColor =
+        page.focus == 1 ? accent : card;
 
     rectangle(scene, statusButton, statusColor);
     rectangle(scene, favoriteButton, favoriteColor);
@@ -117,7 +219,8 @@ void drawGamePage(Scene2D& scene) {
     std::string statusText =
         entry.status == 0
         ? std::string("Добавить в список")
-        : std::string("Статус: ") + GamePage::statusLabel(entry.status);
+        : std::string("Статус: ") +
+            GamePage::statusLabel(entry.status);
 
     smallFont.drawCentered(
         scene,
@@ -125,33 +228,44 @@ void drawGamePage(Scene2D& scene) {
         statusButton.x,
         statusButton.y + 42,
         statusButton.width,
-        white,
-        statusColor
+        white, statusColor
     );
 
     smallFont.drawCentered(
         scene,
-        entry.favorite ? "В избранном" : "В избранное",
+        entry.favorite
+            ? "В избранном"
+            : "В избранное",
         favoriteButton.x,
         favoriteButton.y + 42,
         favoriteButton.width,
-        white,
-        favoriteColor
+        white, favoriteColor
     );
 
     if (saveFailed) {
+
         smallFont.draw(
             scene,
             "Не удалось сохранить библиотеку",
-            430, 415,
+            430, 445,
             red, background,
             650
         );
     }
 
-    logStep("PAGE 6: description");
+    smallFont.draw(
+        scene,
+        "Данные: RAWG",
+        430, 490,
+        muted, background,
+        640
+    );
 
-    Renderer::Rectangle panel = {80, 560, 1760, 380};
+    // Панель описания.
+    Renderer::Rectangle panel = {
+        80, 560, 1760, 380
+    };
+
     rectangle(scene, panel, card);
 
     if (page.lines.empty()) {
@@ -165,9 +279,14 @@ void drawGamePage(Scene2D& scene) {
 
     } else {
 
-        for (int i = 0; i < GamePage::VISIBLE_LINES; i++) {
+        for (int i = 0;
+             i < GamePage::VISIBLE_LINES;
+             i++) {
 
-            size_t index = static_cast<size_t>(page.descLine + i);
+            size_t index =
+                static_cast<size_t>(
+                    page.descLine + i
+                );
 
             if (index >= page.lines.size())
                 break;
@@ -177,11 +296,13 @@ void drawGamePage(Scene2D& scene) {
                 page.lines[index].c_str(),
                 110, 612 + i * 40,
                 white, card,
-                1700
+                1700,
+                560, 940
             );
         }
 
-        if (page.descLine + GamePage::VISIBLE_LINES <
+        if (page.descLine +
+            GamePage::VISIBLE_LINES <
             static_cast<int>(page.lines.size())) {
 
             smallFont.draw(
@@ -193,37 +314,21 @@ void drawGamePage(Scene2D& scene) {
             );
         }
     }
-
-    logStep("PAGE 7: complete");
 }
 
 void drawInterface(Scene2D& scene) {
 
-    logStep("DI 1: before framebuffer fill");
-
     scene.FrameBufferFill(background);
-
-    logStep("DI 2: after framebuffer fill");
 
     if (page.open) {
 
-        logStep("DI PAGE: before");
         drawGamePage(scene);
-        logStep("DI PAGE: after");
-
         drawPageFooter(scene);
 
-        logStep("DI PAGE: footer complete");
         return;
     }
 
-    logStep("DI 3: before sidebar");
-
     drawSidebar(scene);
-
-    logStep("DI 4: after sidebar");
-
-    logStep("DI 5: before content");
 
     switch (activeTab) {
 
@@ -244,9 +349,5 @@ void drawInterface(Scene2D& scene) {
             break;
     }
 
-    logStep("DI 6: after content");
-
     drawFooter(scene);
-
-    logStep("DI 7: after footer");
 }
