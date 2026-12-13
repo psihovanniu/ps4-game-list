@@ -66,14 +66,12 @@ const char* tabs[] = {
     "Профиль"
 };
 
-// Объявление до подключения файлов интерфейса.
 static void logStep(const char* msg);
 
 #include "views_main.hpp"
 #include "views_page.hpp"
 
 void changeTab(int direction) {
-
     if (activeTab == 1) {
         catalogSelected = selected;
         catalogScroll = scrollRow;
@@ -91,7 +89,6 @@ void changeTab(int direction) {
 }
 
 void updateCatalogScroll() {
-
     int count = static_cast<int>(database.visibleCount());
 
     if (count <= 0) {
@@ -120,7 +117,6 @@ void updateCatalogScroll() {
 }
 
 void openGamePage(const Catalog::Game* game) {
-
     if (!game)
         return;
 
@@ -137,7 +133,6 @@ void openGamePage(const Catalog::Game* game) {
 }
 
 void closeGamePage() {
-
     activeTab = page.sourceTab;
     selected = page.sourceSelected;
     scrollRow = page.sourceScroll;
@@ -153,7 +148,6 @@ void saveLibrary() {
 }
 
 void removeEmptyEntry(int id) {
-
     auto it = libraryStore.entries.find(id);
 
     if (it != libraryStore.entries.end() &&
@@ -164,7 +158,6 @@ void removeEmptyEntry(int id) {
 }
 
 void cycleStatus(int id) {
-
     Lib::Entry entry = libraryStore.get(id);
     int next = GamePage::nextStatus(entry.status);
 
@@ -175,16 +168,13 @@ void cycleStatus(int id) {
 }
 
 void toggleFavorite(int id) {
-
     libraryStore.toggleFavorite(id);
 
     removeEmptyEntry(id);
     saveLibrary();
 }
 
-// Запись диагностических сообщений.
 static void logStep(const char* msg) {
-
     FILE* f = std::fopen("/data/ps4lib_boot.log", "a");
 
     if (!f)
@@ -201,7 +191,6 @@ static void logStep(const char* msg) {
 }
 
 int main() {
-
     mkdir(LIBRARY_DIR, 0777);
 
     {
@@ -222,6 +211,9 @@ int main() {
     }
 
     logStep("graphics ok");
+
+    // Исправление: задаём начальный видеобуфер.
+    scene.SetActiveFrameBuffer(0);
 
     if (!titleFont.load(
         scene,
@@ -304,7 +296,6 @@ int main() {
     int dirty = 2;
 
     while (true) {
-
         input.update(controller);
 
         int oldTab = activeTab;
@@ -316,14 +307,12 @@ int main() {
         bool changed = false;
 
         if (page.open) {
-
             const Catalog::Game* game =
                 database.findById(page.gameId);
 
             if (!game || input.pressed(Input::B_O)) {
                 closeGamePage();
             } else {
-
                 if (input.pressed(Input::B_LEFT)) {
                     page.focus = 0;
                     changed = true;
@@ -345,7 +334,6 @@ int main() {
                 }
 
                 if (input.pressed(Input::B_X)) {
-
                     if (page.focus == 0)
                         cycleStatus(game->id);
                     else
@@ -354,11 +342,8 @@ int main() {
                     changed = true;
                 }
             }
-
         } else {
-
             if (input.pressed(Input::B_L3)) {
-
                 layout.toggleSidebar();
 
                 if (activeTab == 1) {
@@ -374,7 +359,6 @@ int main() {
                 changeTab(1);
 
             if (activeTab == 1) {
-
                 int columns = layout.columns();
 
                 if (input.repeat(Input::B_LEFT))
@@ -395,7 +379,6 @@ int main() {
                     openGamePage(database.get(selected));
 
             } else if (activeTab == 0) {
-
                 if (input.repeat(Input::B_LEFT))
                     selected--;
 
@@ -403,7 +386,6 @@ int main() {
                     selected++;
 
                 if (input.repeat(Input::B_UP)) {
-
                     if (selected >= 10)
                         selected -= 8;
                     else if (selected >= 2)
@@ -411,7 +393,6 @@ int main() {
                 }
 
                 if (input.repeat(Input::B_DOWN)) {
-
                     if (selected < 2)
                         selected = selected == 0 ? 2 : 6;
                     else if (selected < 10)
@@ -421,7 +402,6 @@ int main() {
                 selected = std::max(0, std::min(selected, 17));
 
                 if (input.pressed(Input::B_X) && selected >= 2) {
-
                     const auto& games = database.all();
                     size_t index = static_cast<size_t>(selected - 2);
 
@@ -430,7 +410,6 @@ int main() {
                 }
 
             } else if (activeTab == 2) {
-
                 if (input.repeat(Input::B_LEFT))
                     selected--;
 
@@ -451,7 +430,6 @@ int main() {
         }
 
         if (dirty > 0) {
-
             if (frame < 4)
                 logStep("draw begin");
 
