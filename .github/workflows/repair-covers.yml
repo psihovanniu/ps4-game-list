@@ -1,0 +1,119 @@
+name: Repair PS4 Covers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ps4-cover-repair
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          python3 -m pip install pillow requests
+          sudo apt-get install -y fonts-dejavu-core
+
+      - name: Restore game catalog
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+          key: ps4-catalog-${{ github.run_id }}
+          restore-keys: |
+            ps4-catalog-
+
+      - name: Restore game covers
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            covers/
+            ~/.cache/fetchart
+          key: ps4-covers-${{ github.run_id }}
+          restore-keys: |
+            ps4-covers-
+
+      - name: Verify original files
+        run: |
+          test -s games.json
+          test -d covers
+          test -d images
+          sha256sum games.json > catalog_checksum.txt
+
+      - name: Audit before repair
+        run: |
+          python3 scripts/audit_covers.py
+          mv cover_audit.json cover_audit_before.json
+
+      - name: Repair duplicate covers
+        run: python3 scripts/repair_covers.py
+
+      - name: Audit after repair
+        run: |
+          python3 scripts/audit_covers.py
+          mv cover_audit.json cover_audit_after.json
+
+      - name: Verify repaired covers
+        run: |
+          sha256sum -c catalog_checksum.txt
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(
+              Path("cover_audit_after.json").read_text(
+                  encoding="utf-8"
+              )
+          )
+
+          assert report["total_games"] == 2000
+          assert report["checked_covers"] == 2000
+          assert not report["missing_covers"]
+          assert not report["damaged_covers"]
+          assert not report["duplicate_groups"]
+
+          print("All 2000 covers verified")
+          print("No identical cover files")
+          print("Catalog unchanged")
+          PY
+
+      - name: Save repaired covers
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            covers/
+            ~/.cache/fetchart
+          key: ps4-covers-repaired-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Upload repair reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Cover-Repair-Reports
+          path: |
+            cover_audit_before.json
+            cover_audit_after.json
+            cover_repair_report.json
+          retention-days: 7
+
+      - name: Upload original covers backup
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Cover-Backup
+          path: cover_backup/
+          if-no-files-found: ignore
+          retention-days: 14
+          
