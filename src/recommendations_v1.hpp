@@ -85,7 +85,7 @@ namespace RecommendationsV1 {
                 entry.status != 4 &&
                 entry.rating >= 6) {
 
-                result += std::min(
+                result += std::min<float>(
                     4.0f,
                     std::log1p(
                         info.minutes / 60.0f
