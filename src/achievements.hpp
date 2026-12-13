@@ -9,6 +9,7 @@
 
 #include "library.hpp"
 #include "recommendations.hpp"
+#include "achievement_list.hpp"
 
 namespace Achievements {
 
@@ -34,7 +35,10 @@ namespace Achievements {
                 values.end()
             );
 
-            std::sort(sorted.begin(), sorted.end());
+            std::sort(
+                sorted.begin(),
+                sorted.end()
+            );
 
             Lib::Json data;
 
@@ -45,6 +49,14 @@ namespace Achievements {
                 path,
                 data.dump(2)
             );
+        }
+
+        static bool isPlatinum(
+            const Recommendations::Achievement& a
+        ) {
+
+            return AchievementList::rarity(a) ==
+                   AchievementList::Platinum;
         }
 
     public:
@@ -85,7 +97,8 @@ namespace Achievements {
 
                 std::unordered_set<std::string> loaded;
 
-                for (const auto& item : json["unlocked"]) {
+                for (const auto& item :
+                     json["unlocked"]) {
 
                     if (!item.is_string())
                         return false;
@@ -125,30 +138,125 @@ namespace Achievements {
             return saveSet(unlocked);
         }
 
+        void apply(
+            Recommendations::Statistics& stats
+        ) const {
+
+            int completed = 0;
+
+            for (auto& a : stats.achievements) {
+
+                if (isPlatinum(a))
+                    continue;
+
+                if (has(a.name)) {
+
+                    a.progress = a.target;
+                    completed++;
+                }
+            }
+
+            for (auto& a : stats.achievements) {
+
+                if (!isPlatinum(a))
+                    continue;
+
+                a.progress = std::min(
+                    completed,
+                    a.target
+                );
+
+                if (has(a.name))
+                    a.progress = a.target;
+            }
+        }
+
         bool synchronize(
             Recommendations::Statistics& stats,
-            std::vector<Recommendations::Achievement>& earned
+            std::vector<
+                Recommendations::Achievement
+            >& earned
         ) {
 
             earned.clear();
 
+            if (stats.achievements.size() != 100)
+                return false;
+
+            std::unordered_set<std::string> names;
+
+            int platinumCount = 0;
+
+            for (const auto& a : stats.achievements) {
+
+                if (!names.insert(a.name).second)
+                    return false;
+
+                if (isPlatinum(a))
+                    platinumCount++;
+            }
+
+            if (platinumCount != 1)
+                return false;
+
             auto next = unlocked;
 
-            for (const auto& achievement :
-                 stats.achievements) {
+            // Unlock regular achievements first.
 
-                if (!achievement.unlocked())
+            for (const auto& a : stats.achievements) {
+
+                if (isPlatinum(a))
                     continue;
 
-                if (next.insert(
-                    achievement.name
-                ).second) {
+                if (!a.unlocked())
+                    continue;
 
-                    earned.push_back(achievement);
+                if (next.insert(a.name).second) {
+
+                    auto result = a;
+
+                    result.progress = result.target;
+
+                    earned.push_back(result);
                 }
             }
 
-            if (!earned.empty()) {
+            // Count only current regular achievements.
+
+            int completed = 0;
+
+            for (const auto& a : stats.achievements) {
+
+                if (isPlatinum(a))
+                    continue;
+
+                if (next.count(a.name) != 0)
+                    completed++;
+            }
+
+            // Unlock platinum last.
+
+            for (const auto& a : stats.achievements) {
+
+                if (!isPlatinum(a))
+                    continue;
+
+                if (completed != 99)
+                    continue;
+
+                if (next.insert(a.name).second) {
+
+                    auto result = a;
+
+                    result.progress = result.target;
+
+                    earned.push_back(result);
+                }
+            }
+
+            // Save before showing notifications.
+
+            if (next != unlocked) {
 
                 if (!saveSet(next)) {
 
@@ -165,23 +273,6 @@ namespace Achievements {
             apply(stats);
 
             return true;
-        }
-
-        void apply(
-            Recommendations::Statistics& stats
-        ) const {
-
-            for (auto& achievement :
-                 stats.achievements) {
-
-                if (has(achievement.name)) {
-
-                    achievement.progress = std::max(
-                        achievement.progress,
-                        achievement.target
-                    );
-                }
-            }
         }
     };
 }
