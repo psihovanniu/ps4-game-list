@@ -1,0 +1,187 @@
+
+#pragma once
+
+#include <string>
+#include <vector>
+#include <unordered_set>
+#include <algorithm>
+#include <cerrno>
+
+#include "library.hpp"
+#include "recommendations.hpp"
+
+namespace Achievements {
+
+    class Store {
+
+    private:
+
+        std::unordered_set<std::string> unlocked;
+
+        std::string path;
+
+        bool writable = false;
+
+        bool saveSet(
+            const std::unordered_set<std::string>& values
+        ) const {
+
+            if (!writable || path.empty())
+                return false;
+
+            std::vector<std::string> sorted(
+                values.begin(),
+                values.end()
+            );
+
+            std::sort(sorted.begin(), sorted.end());
+
+            Lib::Json data;
+
+            data["version"] = 1;
+            data["unlocked"] = sorted;
+
+            return Lib::Store::writeAtomic(
+                path,
+                data.dump(2)
+            );
+        }
+
+    public:
+
+        bool load(const std::string& filename) {
+
+            path = filename;
+            writable = false;
+
+            std::string data;
+
+            if (!Lib::Store::readFile(path, data)) {
+
+                errno = 0;
+
+                if (access(path.c_str(), F_OK) != 0 &&
+                    errno == ENOENT) {
+
+                    unlocked.clear();
+                    writable = true;
+
+                    return true;
+                }
+
+                return false;
+            }
+
+            try {
+
+                auto json = Lib::Json::parse(data);
+
+                if (!json.is_object() ||
+                    !json.contains("unlocked") ||
+                    !json["unlocked"].is_array()) {
+
+                    return false;
+                }
+
+                std::unordered_set<std::string> loaded;
+
+                for (const auto& item : json["unlocked"]) {
+
+                    if (!item.is_string())
+                        return false;
+
+                    loaded.insert(
+                        item.get<std::string>()
+                    );
+                }
+
+                unlocked.swap(loaded);
+
+                writable = true;
+
+                return true;
+
+            } catch (...) {
+
+                return false;
+            }
+        }
+
+        bool has(const std::string& name) const {
+
+            return unlocked.find(name) !=
+                   unlocked.end();
+        }
+
+        int count() const {
+
+            return static_cast<int>(
+                unlocked.size()
+            );
+        }
+
+        bool save() const {
+
+            return saveSet(unlocked);
+        }
+
+        bool synchronize(
+            Recommendations::Statistics& stats,
+            std::vector<Recommendations::Achievement>& earned
+        ) {
+
+            earned.clear();
+
+            auto next = unlocked;
+
+            for (const auto& achievement :
+                 stats.achievements) {
+
+                if (!achievement.unlocked())
+                    continue;
+
+                if (next.insert(
+                    achievement.name
+                ).second) {
+
+                    earned.push_back(achievement);
+                }
+            }
+
+            if (!earned.empty()) {
+
+                if (!saveSet(next)) {
+
+                    earned.clear();
+
+                    apply(stats);
+
+                    return false;
+                }
+
+                unlocked.swap(next);
+            }
+
+            apply(stats);
+
+            return true;
+        }
+
+        void apply(
+            Recommendations::Statistics& stats
+        ) const {
+
+            for (auto& achievement :
+                 stats.achievements) {
+
+                if (has(achievement.name)) {
+
+                    achievement.progress = std::max(
+                        achievement.progress,
+                        achievement.target
+                    );
+                }
+            }
+        }
+    };
+}
