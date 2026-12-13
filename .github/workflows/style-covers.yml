@@ -42,6 +42,12 @@ jobs:
             ps4-covers-repaired-
           fail-on-cache-miss: true
 
+      - name: Improve PS4 header detection
+        run: |
+          python3 scripts/fix_cover_style.py
+          python3 -m py_compile scripts/cover_header.py
+          python3 -m py_compile scripts/style_covers.py
+
       - name: Style all covers
         run: python3 scripts/style_covers.py
 
@@ -53,6 +59,7 @@ jobs:
           import random
 
           from pathlib import Path
+          from collections import Counter
           from PIL import Image, ImageDraw, ImageFont
 
           report = json.loads(
@@ -64,11 +71,17 @@ jobs:
           assert len(report) == 2000
 
           hashes = set()
+          ids = set()
 
           for game in report:
 
+              game_id = game["id"]
+
+              assert game_id not in ids
+              ids.add(game_id)
+
               path = Path(
-                  f"styled_covers/{game['id']}.jpg"
+                  f"styled_covers/{game_id}.jpg"
               )
 
               assert path.is_file()
@@ -86,29 +99,40 @@ jobs:
 
           random.seed(42)
 
-          redesigned = [
-              g for g in report
-              if g["source"] == "redesigned"
-          ]
-
-          others = [
-              g for g in report
-              if g["source"] != "redesigned"
-          ]
-
-          sample = random.sample(
-              redesigned,
-              min(12, len(redesigned))
+          groups = Counter(
+              game["source"] for game in report
           )
 
-          sample += random.sample(
-              others,
-              min(24 - len(sample), len(others))
-          )
+          print("========== COVER REPORT ==========")
+
+          for source, count in groups.items():
+              print(f"{source}: {count}")
+
+          sample = []
+
+          for source in [
+              "existing_ps4",
+              "styled",
+              "redesigned"
+          ]:
+
+              games = [
+                  g for g in report
+                  if g["source"] == source
+              ]
+
+              sample.extend(
+                  random.sample(
+                      games,
+                      min(12, len(games))
+                  )
+              )
+
+          rows = (len(sample) + 5) // 6
 
           preview = Image.new(
               "RGB",
-              (1260, 1300),
+              (1260, 100 + rows * 310),
               (16, 16, 24)
           )
 
@@ -119,9 +143,14 @@ jobs:
               28
           )
 
+          label_font = ImageFont.truetype(
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+              13
+          )
+
           draw.text(
               (30, 20),
-              "PS4 Library - Cover Preview",
+              "PS4 Library - Cover Preview V2",
               font=font,
               fill="white"
           )
@@ -132,6 +161,9 @@ jobs:
                   f"styled_covers/{game['id']}.jpg"
               )
 
+              x = 30 + (i % 6) * 205
+              y = 80 + (i // 6) * 310
+
               with Image.open(path) as image:
 
                   image = image.resize(
@@ -139,10 +171,14 @@ jobs:
                       Image.Resampling.LANCZOS
                   )
 
-                  x = 30 + (i % 6) * 205
-                  y = 80 + (i // 6) * 300
-
                   preview.paste(image, (x, y))
+
+              draw.text(
+                  (x, y + 276),
+                  game["source"],
+                  font=label_font,
+                  fill=(185, 185, 201)
+              )
 
           preview.save(
               "cover_preview.jpg",
@@ -153,16 +189,16 @@ jobs:
           print("Preview ready")
           PY
 
-      - name: Save styled covers
+      - name: Save improved covers
         uses: actions/cache/save@v4
         with:
           path: styled_covers/
-          key: ps4-covers-styled-v061-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ps4-covers-styled-v061-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload preview
         uses: actions/upload-artifact@v4
         with:
-          name: PS4-Cover-Preview
+          name: PS4-Cover-Preview-V2
           path: |
             cover_preview.jpg
             cover_style_report.json
