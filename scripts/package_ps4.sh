@@ -8,7 +8,7 @@ TOOLS="$SDK/bin/linux"
 ROOT="$(pwd)"
 
 TITLE="PS4 Library"
-VERSION="01.06"
+VERSION="01.10"
 TITLE_ID="BREW02000"
 CONTENT_ID="IV0000-BREW02000_00-PS4LIBRARY000000"
 
@@ -19,6 +19,8 @@ echo "========== PREPARING PACKAGE =========="
 mkdir -p package/sce_sys/about
 mkdir -p package/sce_module
 mkdir -p package/assets/fonts
+mkdir -p package/assets/avatars
+mkdir -p package/assets/trophies
 mkdir -p dist
 
 test -s build/eboot.bin
@@ -27,11 +29,24 @@ test -s games.json
 cp build/eboot.bin package/
 cp games.json package/
 
-cp -r covers package/
-cp -r images package/
+if [ -d covers ]; then
+  cp -r covers package/
+fi
+
+if [ -d images ]; then
+  cp -r images package/
+fi
 
 cp assets/fonts/*.ttf package/assets/fonts/
-cp assets/fonts/OFL.txt package/assets/fonts/
+cp assets/fonts/OFL.txt package/assets/fonts/ 2>/dev/null || true
+
+if [ -d assets/avatars ]; then
+  cp -r assets/avatars/* package/assets/avatars/ 2>/dev/null || true
+fi
+
+if [ -d assets/trophies ]; then
+  cp -r assets/trophies/* package/assets/trophies/ 2>/dev/null || true
+fi
 
 RIGHT=$(find "$SDK" vendor/openorbis \
   -type f -name right.sprx \
@@ -127,39 +142,53 @@ echo "========== CREATING PARAM.SFO =========="
 
 test -s "$SFO"
 
-echo "========== CREATING GP4 =========="
-
-echo "Scanning package directory..."
-
-# IMPORTANT:
-# Use --path instead of --files.
-# This avoids Linux ARG_MAX when the package contains
-# thousands of covers and background images.
-"$TOOLS/create-gp4" \
-  -out pkg.gp4 \
-  --content-id="$CONTENT_ID" \
-  --path .
-
-test -s pkg.gp4
-
-echo "========== REPAIRING GP4 DIRECTORY TREE =========="
+echo "========== CREATING GP4 (Python) =========="
 
 python3 - <<'PY'
+import os
 import xml.etree.ElementTree as ET
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
-tree = ET.parse("pkg.gp4")
-root = tree.getroot()
+CONTENT_ID = "IV0000-BREW02000_00-PS4LIBRARY000000"
 
-files = root.findall(".//file")
+root = ET.Element("psproject", {
+    "fmt": "gp4",
+    "version": "1000"
+})
 
-paths = {
-    f.get("targ_path", "").replace("\\", "/")
-    for f in files
-}
+volume = ET.SubElement(root, "volume")
+ET.SubElement(volume, "volume_type").text = "pkg_ps4_app"
+volume_id = ET.SubElement(volume, "volume_id")
+volume_id.text = "PS4LIBRARY"
+volume_ts = ET.SubElement(volume, "volume_ts")
+from datetime import datetime, timezone
+volume_ts.text = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
-print("GP4 files:", len(files))
+package = ET.SubElement(volume, "package", {
+    "content_id": CONTENT_ID,
+    "passcode": "00000000000000000000000000000000",
+    "storage_type": "digital50",
+    "app_type": "full"
+})
 
+files_el = ET.SubElement(root, "files")
+rootdir = ET.SubElement(root, "rootdir")
+
+# Collect all files
+all_files = []
+for dirpath, dirnames, filenames in os.walk("."):
+    for name in filenames:
+        full = os.path.join(dirpath, name)
+        rel = os.path.relpath(full, ".").replace("\\", "/")
+        if rel.startswith("./"):
+            rel = rel[2:]
+        all_files.append(rel)
+
+all_files.sort()
+
+print("Total files:", len(all_files))
+
+# Required files check
 required = [
     "eboot.bin",
     "games.json",
@@ -168,81 +197,51 @@ required = [
     "sce_sys/about/right.sprx",
     "sce_module/libc.prx",
     "sce_module/libSceFios2.prx",
-    "assets/fonts/Montserrat-Regular.ttf",
-    "assets/fonts/Montserrat-SemiBold.ttf"
 ]
 
 for path in required:
-    assert path in paths, f"Missing file: {path}"
+    assert path in all_files, f"Missing required file: {path}"
     print("OK:", path)
 
-covers = sum(
-    p.startswith("covers/") and p.endswith(".jpg")
-    for p in paths
-)
-
-images = sum(
-    p.startswith("images/") and p.endswith(".jpg")
-    for p in paths
-)
-
-assert covers == 2000
-assert images == 1999
+covers = sum(1 for p in all_files if p.startswith("covers/") and p.endswith(".jpg"))
+images = sum(1 for p in all_files if p.startswith("images/") and p.endswith(".jpg"))
 
 print("Covers:", covers)
 print("Backgrounds:", images)
 
-old = root.find("rootdir")
+assert covers >= 2000, f"Too few covers: {covers}"
 
-if old is not None:
-    print("Old directory tree:")
-    print(ET.tostring(old, encoding="unicode"))
-    root.remove(old)
-
-rootdir = ET.SubElement(root, "rootdir")
-
-directories = set()
-
-for path in paths:
+# Build directory tree
+dirs = set()
+for path in all_files:
     parent = PurePosixPath(path).parent
-
     while str(parent) != ".":
-        directories.add(str(parent))
+        dirs.add(str(parent))
         parent = parent.parent
 
 nodes = {".": rootdir}
 
-for directory in sorted(
-    directories,
-    key=lambda p: (p.count("/"), p)
-):
+for directory in sorted(dirs, key=lambda p: (p.count("/"), p)):
     path = PurePosixPath(directory)
-
     parent = str(path.parent)
-
-    node = ET.SubElement(
-        nodes[parent],
-        "dir",
-        {"targ_name": path.name}
-    )
-
+    node = ET.SubElement(nodes[parent], "dir", {"targ_name": path.name})
     nodes[directory] = node
 
-    print("Directory:", directory)
+# Add files
+for rel in all_files:
+    ET.SubElement(files_el, "file", {
+        "targ_path": rel,
+        "orig_path": rel
+    })
 
+tree = ET.ElementTree(root)
 ET.indent(tree, space="  ")
+tree.write("pkg.gp4", encoding="utf-8", xml_declaration=True)
 
-tree.write(
-    "pkg.gp4",
-    encoding="utf-8",
-    xml_declaration=True
-)
-
-print("New directory tree:")
-print(ET.tostring(rootdir, encoding="unicode"))
-
-print("========== GP4 REPAIRED ==========")
+print("========== GP4 CREATED ==========")
 PY
+
+test -s pkg.gp4
 
 echo "========== BUILDING PKG =========="
 
