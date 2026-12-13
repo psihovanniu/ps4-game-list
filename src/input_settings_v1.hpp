@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include <algorithm>
@@ -292,6 +291,9 @@ namespace InputSettingsV1 {
                 app.design.animations =
                     !app.design.animations;
 
+                library.settings.animations =
+                    app.design.animations;
+
                 if (!app.design.animations) {
 
                     app.design.pageTransition
@@ -302,6 +304,17 @@ namespace InputSettingsV1 {
 
                     app.design.sidebarTransition
                         .reset(1.0f);
+                }
+
+                if (!saveSettings(
+                    app, library
+                )) {
+
+                    library.settings = previous;
+                    app.design.animations =
+                        previous.animations;
+
+                    return true;
                 }
 
                 message(
@@ -567,9 +580,9 @@ namespace InputSettingsV1 {
                 scene,
                 {
                     450,
-                    250 + i * 105,
+                    280 + i * 85,
                     1020,
-                    90
+                    70
                 },
                 label,
                 value,
@@ -580,9 +593,9 @@ namespace InputSettingsV1 {
 
         smallFont.drawCentered(
             scene,
-            "X: выбрать | O: отменить",
+            "X: выбрать | O: отмена",
             panel.x,
-            885,
+            870,
             panel.width,
             theme.secondary,
             theme.sidebar
