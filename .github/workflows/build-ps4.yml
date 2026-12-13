@@ -1,3 +1,4 @@
+
 name: Build PS4 Library
 
 on:
@@ -70,22 +71,26 @@ jobs:
           key: ps4-catalog-${{ github.run_id }}
           restore-keys: |
             ps4-catalog-
+          fail-on-cache-miss: true
 
-      - name: Restore game covers
+      - name: Restore repaired game covers
         uses: actions/cache/restore@v4
         with:
           path: |
             covers/
             ~/.cache/fetchart
-          key: ps4-covers-${{ github.run_id }}
+          key: ps4-covers-repaired-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ps4-covers-
+            ps4-covers-repaired-
+          fail-on-cache-miss: true
 
       - name: Verify game assets
         run: |
           python3 - <<'PY'
           import json
+          import hashlib
           from pathlib import Path
+          from PIL import Image
 
           catalog = Path("games.json")
 
@@ -103,8 +108,12 @@ jobs:
               f"Expected 2000 games, got {len(games)}"
 
           ids = set()
+          hashes = {}
+
           missing_covers = []
           missing_images = []
+          damaged_covers = []
+          duplicate_covers = []
 
           for game in games:
               game_id = int(game["id"])
@@ -119,6 +128,26 @@ jobs:
               if not cover.is_file() or cover.stat().st_size == 0:
                   missing_covers.append(game_id)
 
+              else:
+                  try:
+                      with Image.open(cover) as img:
+                          img.verify()
+
+                      digest = hashlib.sha256(
+                          cover.read_bytes()
+                      ).hexdigest()
+
+                      if digest in hashes:
+                          duplicate_covers.append({
+                              "first": hashes[digest],
+                              "second": game["name"]
+                          })
+                      else:
+                          hashes[digest] = game["name"]
+
+                  except Exception:
+                      damaged_covers.append(game_id)
+
               image = Path(f"images/{game_id}.jpg")
 
               if not image.is_file() or image.stat().st_size == 0:
@@ -128,9 +157,18 @@ jobs:
           print(f"Games: {len(games)}")
           print(f"Covers: {len(games) - len(missing_covers)}")
           print(f"Backgrounds: {len(games) - len(missing_images)}")
+          print(f"Unique covers: {len(hashes)}")
+          print(f"Duplicate covers: {len(duplicate_covers)}")
+          print(f"Damaged covers: {len(damaged_covers)}")
 
           assert not missing_covers, \
               f"Missing covers: {missing_covers[:20]}"
+
+          assert not damaged_covers, \
+              f"Damaged covers: {damaged_covers[:20]}"
+
+          assert not duplicate_covers, \
+              f"Duplicate covers: {duplicate_covers[:20]}"
 
           print("========== ASSETS VERIFIED ==========")
           PY
@@ -216,7 +254,7 @@ jobs:
       - name: Upload PS4 PKG
         uses: actions/upload-artifact@v4
         with:
-          name: PS4-Library-v0.3-PKG
+          name: PS4-Library-v0.5-PKG
           path: dist/
           compression-level: 0
           retention-days: 7
