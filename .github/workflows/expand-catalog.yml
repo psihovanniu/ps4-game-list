@@ -1,0 +1,164 @@
+name: Expand PS4 Catalog 1.0
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Количество игр"
+        required: true
+        default: "7000"
+        type: choice
+        options:
+          - "3000"
+          - "4000"
+          - "5000"
+          - "6000"
+          - "7000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ps4-catalog-v1
+  cancel-in-progress: false
+
+jobs:
+  expand:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install requests Pillow
+          sudo apt-get install -y fonts-dejavu-core
+
+      - name: Restore original catalog
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+          key: ps4-catalog-original-${{ github.run_id }}
+          restore-keys: |
+            ps4-catalog-
+          fail-on-cache-miss: true
+
+      - name: Restore original V2 covers
+        uses: actions/cache/restore@v4
+        with:
+          path: styled_covers/
+          key: ps4-covers-styled-v061-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ps4-covers-styled-v061-v2-
+          fail-on-cache-miss: true
+
+      - name: Restore expansion progress
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+            games_before_expansion.json
+            new_game_ids.json
+            expansion_report.json
+          key: ps4-v1-expansion-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ps4-v1-expansion-
+
+      - name: Verify original assets
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          data = json.loads(
+              Path("games.json").read_text(
+                  encoding="utf-8"
+              )
+          )
+
+          games = data["games"] if isinstance(data, dict) else data
+
+          ids = {
+              int(g["id"])
+              for g in games
+          }
+
+          covers = list(
+              Path("styled_covers").glob("*.jpg")
+          )
+
+          assert len(covers) >= 2000
+
+          assert all(
+              int(p.stem) in ids
+              for p in covers
+          )
+
+          print("Existing games:", len(games))
+          print("Original V2 covers:", len(covers))
+          print("Original assets verified")
+          PY
+
+      - name: Check Python scripts
+        run: |
+          python -m py_compile scripts/expand_catalog.py
+          python -m py_compile scripts/classify_genres.py
+          python -m py_compile scripts/covers_v1.py
+
+      - name: Expand catalog
+        env:
+          RAWG_KEY: ${{ secrets.RAWG_KEY }}
+          CATALOG_TARGET: ${{ inputs.target }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python -u scripts/expand_catalog.py
+
+      - name: Save expansion progress
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            games.json
+            images/
+            games_before_expansion.json
+            new_game_ids.json
+            expansion_report.json
+          key: ps4-v1-expansion-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Correct horror classification
+        run: |
+          python scripts/classify_genres.py
+
+      - name: Upload expansion reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Catalog-1.0-Reports
+          path: |
+            games.json
+            new_game_ids.json
+            expansion_report.json
+            genre_report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Save completed catalog
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            games.json
+            images/
+            new_game_ids.json
+            genre_report.json
+          key: ps4-v1-catalog-ready-${{ github.run_id }}-${{ github.run_attempt }}
+          
