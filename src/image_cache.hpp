@@ -1,352 +1,152 @@
 
 #pragma once
 
-#include <cstdint>
-#include <string>
+#include <unordered_map>
 #include <vector>
+#include <string>
 #include <algorithm>
-#include <utility>
-#include <memory>
 
-#include "stb_image.h"
-#include "graphics.h"
-#include "renderer.hpp"
+#include "catalog.hpp"
 
-namespace Images {
+namespace CatalogIndex {
 
-    constexpr size_t CACHE_LIMIT = 48;
-
-    struct Image {
-
-        std::string path;
-
-        int width = 0;
-        int height = 0;
-
-        uint64_t lastUsed = 0;
-
-        std::vector<uint8_t> pixels;
-    };
-
-    class Cache {
+    class Index {
 
     private:
 
-        std::vector<Image> entries;
+        std::unordered_map<
+            int, size_t
+        > byId;
 
-        uint64_t counter = 0;
+        std::unordered_map<
+            std::string,
+            std::vector<int>
+        > byGenre;
 
-        size_t maxEntries = 48;
+        std::vector<int> horrorGames;
 
-        size_t maxMemory =
-            32 * 1024 * 1024;
-
-        void evictOldest() {
-
-            if (entries.empty())
-                return;
-
-            auto oldest = std::min_element(
-                entries.begin(),
-                entries.end(),
-
-                [](const Image& a,
-                   const Image& b) {
-
-                    return a.lastUsed <
-                           b.lastUsed;
-                }
-            );
-
-            entries.erase(oldest);
-        }
-
-        void trim(size_t incoming = 0) {
-
-            while (!entries.empty() &&
-
-                (
-                    entries.size() >= maxEntries ||
-
-                    memoryUsage() + incoming >
-                        maxMemory
-                )
-            ) {
-
-                evictOldest();
-            }
-        }
+        const Catalog::Database* database =
+            nullptr;
 
     public:
 
-        Cache() {
+        void clear() {
 
-            entries.reserve(CACHE_LIMIT);
+            database = nullptr;
+
+            byId.clear();
+            byGenre.clear();
+            horrorGames.clear();
         }
 
-        void setPerformanceMode(bool enabled) {
-
-            maxEntries = enabled ? 24 : 48;
-
-            maxMemory = enabled
-                ? 16 * 1024 * 1024
-                : 32 * 1024 * 1024;
-
-            while (!entries.empty() &&
-
-                (
-                    entries.size() > maxEntries ||
-
-                    memoryUsage() > maxMemory
-                )
-            ) {
-
-                evictOldest();
-            }
-        }
-
-        const Image* get(
-            const std::string& path
+        bool rebuild(
+            const Catalog::Database& source
         ) {
 
-            if (path.empty())
-                return nullptr;
+            clear();
 
-            counter++;
+            const auto& games = source.all();
 
-            for (auto& image : entries) {
+            byId.reserve(games.size());
 
-                if (image.path == path) {
+            for (size_t i = 0;
+                 i < games.size();
+                 i++) {
 
-                    image.lastUsed = counter;
+                const auto& game = games[i];
 
-                    return &image;
+                if (game.id <= 0 ||
+                    !byId.emplace(
+                        game.id, i
+                    ).second) {
+
+                    clear();
+
+                    return false;
                 }
-            }
 
-            int width = 0;
-            int height = 0;
-            int channels = 0;
+                for (const auto& genre :
+                     game.genres) {
 
-            if (!stbi_info(
-                path.c_str(),
-                &width,
-                &height,
-                &channels
-            )) {
+                    auto key =
+                        Catalog::normalize(genre);
 
-                return nullptr;
-            }
+                    if (key.empty())
+                        continue;
 
-            if (
-                width <= 0 ||
-                height <= 0 ||
-                width > 1024 ||
-                height > 1024
-            ) {
+                    auto& ids = byGenre[key];
 
-                return nullptr;
-            }
+                    if (ids.empty() ||
+                        ids.back() != game.id) {
 
-            size_t bytes =
-                static_cast<size_t>(width) *
-                height * 3;
-
-            if (bytes > maxMemory)
-                return nullptr;
-
-            trim(bytes);
-
-            std::unique_ptr<
-                unsigned char,
-                decltype(&stbi_image_free)
-            > data(
-
-                stbi_load(
-                    path.c_str(),
-                    &width,
-                    &height,
-                    &channels,
-                    3
-                ),
-
-                &stbi_image_free
-            );
-
-            if (!data)
-                return nullptr;
-
-            if (
-                width <= 0 ||
-                height <= 0 ||
-                width > 1024 ||
-                height > 1024
-            ) {
-
-                return nullptr;
-            }
-
-            bytes =
-                static_cast<size_t>(width) *
-                height * 3;
-
-            if (bytes > maxMemory)
-                return nullptr;
-
-            Image image;
-
-            image.path = path;
-            image.width = width;
-            image.height = height;
-            image.lastUsed = counter;
-
-            image.pixels.assign(
-                data.get(),
-                data.get() + bytes
-            );
-
-            data.reset();
-
-            trim(image.pixels.capacity());
-
-            if (image.pixels.capacity() > maxMemory)
-                return nullptr;
-
-            entries.push_back(
-                std::move(image)
-            );
-
-            return &entries.back();
-        }
-
-        bool draw(
-            Scene2D& scene,
-            const std::string& path,
-            Renderer::Rectangle r
-        ) {
-
-            if (r.width <= 0 ||
-                r.height <= 0)
-                return false;
-
-            int x1 = std::max(0, r.x);
-            int y1 = std::max(0, r.y);
-
-            int x2 = std::min(
-                1920, r.x + r.width
-            );
-
-            int y2 = std::min(
-                1080, r.y + r.height
-            );
-
-            if (x2 <= x1 || y2 <= y1)
-                return false;
-
-            const Image* image = get(path);
-
-            if (!image)
-                return false;
-
-            if (image->width <= 0 ||
-                image->height <= 0)
-                return false;
-
-            size_t expected =
-                static_cast<size_t>(image->width) *
-                image->height * 3;
-
-            if (image->pixels.size() < expected)
-                return false;
-
-            std::vector<size_t> offsets;
-
-            offsets.reserve(x2 - x1);
-
-            for (int px = x1; px < x2; px++) {
-
-                int sx =
-                    (px - r.x) *
-                    image->width /
-                    r.width;
-
-                offsets.push_back(
-                    static_cast<size_t>(sx) * 3
-                );
-            }
-
-            for (int py = y1; py < y2; py++) {
-
-                int sy =
-                    (py - r.y) *
-                    image->height /
-                    r.height;
-
-                size_t rowOffset =
-                    static_cast<size_t>(sy) *
-                    image->width * 3;
-
-                for (int px = x1;
-                     px < x2;
-                     px++) {
-
-                    size_t offset =
-                        rowOffset +
-                        offsets[px - x1];
-
-                    Color color = {
-
-                        image->pixels[offset],
-
-                        image->pixels[offset + 1],
-
-                        image->pixels[offset + 2]
-                    };
-
-                    scene.DrawPixel(
-                        px,
-                        py,
-                        color
-                    );
+                        ids.push_back(game.id);
+                    }
                 }
+
+                if (game.isHorror)
+                    horrorGames.push_back(game.id);
             }
+
+            database = &source;
 
             return true;
         }
 
-        void clear() {
+        const Catalog::Game* find(
+            int id
+        ) const {
 
-            entries.clear();
+            if (!database)
+                return nullptr;
 
-            counter = 0;
+            auto it = byId.find(id);
+
+            if (it == byId.end())
+                return nullptr;
+
+            const auto& games =
+                database->all();
+
+            if (it->second >= games.size())
+                return nullptr;
+
+            const auto& game =
+                games[it->second];
+
+            if (game.id != id)
+                return nullptr;
+
+            return &game;
+        }
+
+        const std::vector<int>& genre(
+            const std::string& name
+        ) const {
+
+            static const std::vector<int> empty;
+
+            auto it = byGenre.find(
+                Catalog::normalize(name)
+            );
+
+            return it == byGenre.end()
+                ? empty
+                : it->second;
+        }
+
+        const std::vector<int>& horror() const {
+
+            return horrorGames;
         }
 
         size_t count() const {
 
-            return entries.size();
+            return byId.size();
         }
 
-        size_t memoryUsage() const {
+        bool ready() const {
 
-            size_t total = 0;
-
-            for (const auto& image : entries) {
-
-                total +=
-                    image.pixels.capacity();
-            }
-
-            return total;
-        }
-
-        size_t memoryLimit() const {
-
-            return maxMemory;
-        }
-
-        size_t entryLimit() const {
-
-            return maxEntries;
+            return database != nullptr;
         }
     };
 }
