@@ -1,0 +1,489 @@
+#include <cstdio>
+#include <cstdint>
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <ctime>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "graphics.h"
+#include "controller.h"
+
+#include "renderer.hpp"
+#include "text.hpp"
+#include "catalog.hpp"
+#include "image_cache.hpp"
+#include "library.hpp"
+#include "input.hpp"
+#include "keyboard.hpp"
+#include "game_page.hpp"
+#include "recommendations.hpp"
+
+#include <orbis/UserService.h>
+
+// Shared graphics resources.
+
+Catalog::Database database;
+Images::Cache imageCache;
+Lib::Store libraryStore;
+
+Keyboard::State keyboard;
+Input::State input;
+
+Text::Font titleFont;
+Text::Font regularFont;
+Text::Font smallFont;
+
+int userId = 0;
+
+std::string assetRoot = "/app0/";
+
+const char* LIBRARY_DIR = "/data/gamelist";
+const char* LIBRARY_PATH =
+    "/data/gamelist/library.json";
+
+Color background = {12, 12, 18};
+Color sidebar = {20, 20, 29};
+Color card = {30, 30, 43};
+Color border = {48, 48, 61};
+Color accent = {112, 69, 212};
+Color highlight = {167, 139, 250};
+Color white = {245, 245, 247};
+Color secondary = {185, 185, 201};
+Color muted = {153, 153, 170};
+Color blue = {113, 154, 255};
+Color red = {237, 116, 125};
+
+inline void rectangle(
+    Scene2D& scene,
+    Renderer::Rectangle r,
+    Color color
+) {
+
+    int x1 = std::max(0, r.x);
+    int y1 = std::max(0, r.y);
+
+    int x2 = std::min(
+        1920, r.x + r.width
+    );
+
+    int y2 = std::min(
+        1080, r.y + r.height
+    );
+
+    if (x2 <= x1 || y2 <= y1)
+        return;
+
+    scene.DrawRectangle(
+        x1,
+        y1,
+        x2 - x1,
+        y2 - y1,
+        color
+    );
+}
+
+#include "runtime_v1.hpp"
+
+RuntimeV1::State runtime;
+
+static void logStep(const char* message) {
+
+    FILE* file = std::fopen(
+        "/data/ps4lib_boot.log",
+        "a"
+    );
+
+    if (!file)
+        return;
+
+    std::fprintf(
+        file,
+        "[%ld] %s\n",
+        static_cast<long>(
+            std::time(nullptr)
+        ),
+        message
+    );
+
+    std::fclose(file);
+}
+
+static bool loadFonts(Scene2D& scene) {
+
+    if (!titleFont.load(
+        scene,
+        "/app0/assets/fonts/Montserrat-SemiBold.ttf",
+        48
+    )) {
+
+        logStep("FAIL title font");
+
+        return false;
+    }
+
+    if (!regularFont.load(
+        scene,
+        "/app0/assets/fonts/Montserrat-Regular.ttf",
+        32
+    )) {
+
+        logStep("FAIL regular font");
+
+        return false;
+    }
+
+    if (!smallFont.load(
+        scene,
+        "/app0/assets/fonts/Montserrat-Regular.ttf",
+        26
+    )) {
+
+        logStep("FAIL small font");
+
+        return false;
+    }
+
+    return true;
+}
+
+static void refreshProgress(
+    bool silent = false
+) {
+
+    runtime.stats =
+        Recommendations::calculate(
+            database,
+            libraryStore
+        );
+
+    AchievementList::expand(
+        runtime.stats,
+        database,
+        libraryStore
+    );
+
+    if (!ProgressionV1::update(
+        runtime.app,
+        runtime.progression,
+        libraryStore,
+        runtime.achievements,
+        runtime.stats,
+        runtime.notifications,
+        silent
+    )) {
+
+        logStep("FAIL progression update");
+    }
+}
+
+static void showErrors() {
+
+    if (runtime.app.error.empty())
+        return;
+
+    if (!runtime.app.ready)
+        return;
+
+    runtime.notifications.push(
+        Notifications::Error,
+        "Ошибка",
+        runtime.app.error
+    );
+
+    logStep(
+        runtime.app.error.c_str()
+    );
+
+    runtime.app.error.clear();
+}
+
+int main() {
+
+    mkdir(LIBRARY_DIR, 0777);
+
+    FILE* file = std::fopen(
+        "/data/ps4lib_boot.log",
+        "w"
+    );
+
+    if (file)
+        std::fclose(file);
+
+    logStep("start PS4 Library 1.0");
+
+    // Preserve the working graphics setup.
+
+    Scene2D scene(1920, 1080, 4);
+
+    if (!scene.Init(
+        64 * 1024 * 1024,
+        2
+    )) {
+
+        logStep("FAIL graphics init");
+
+        return 1;
+    }
+
+    scene.SetActiveFrameBuffer(0);
+
+    logStep("graphics ok");
+
+    if (!loadFonts(scene))
+        return 1;
+
+    logStep("fonts ok");
+
+    if (!InputKeyboardV1::selfTest()) {
+
+        logStep("FAIL keyboard UTF test");
+
+        return 1;
+    }
+
+    logStep("keyboard UTF test ok");
+
+    // Recover an interrupted restore
+    // before loading player data.
+
+    if (!RestoreV1::recoverInterrupted()) {
+
+        logStep("FAIL restore recovery");
+
+        return 1;
+    }
+
+    // Load the packaged 1.0 catalog.
+
+    assetRoot = "/app0/";
+
+    if (!database.load(
+        "/app0/games.json"
+    )) {
+
+        logStep("FAIL catalog load");
+
+        return 1;
+    }
+
+    logStep("catalog loaded");
+
+    if (!libraryStore.load(
+        LIBRARY_PATH
+    )) {
+
+        logStep("FAIL library load");
+
+        return 1;
+    }
+
+    imageCache.setPerformanceMode(
+        libraryStore.settings.performanceMode
+    );
+
+    sceUserServiceInitialize(nullptr);
+
+    sceUserServiceGetInitialUser(
+        &userId
+    );
+
+    Controller controller;
+
+    if (!controller.Init(userId)) {
+
+        logStep("FAIL controller init");
+
+        return 1;
+    }
+
+    logStep("controller ok");
+
+    if (!runtime.init(
+        database,
+        libraryStore
+    )) {
+
+        logStep(
+            runtime.app.error.c_str()
+        );
+
+        return 1;
+    }
+
+    refreshProgress(true);
+
+    runtime.app.refresh(
+        database,
+        libraryStore,
+        runtime.stats
+    );
+
+    logStep("runtime ready");
+
+    int frame = 0;
+    int dirty = 2;
+
+    bool waitForRelease = false;
+
+    std::string previousLibrary =
+        libraryStore.encode();
+
+    while (true) {
+
+        input.update(controller);
+
+        bool changed = false;
+
+        bool keyboardWasActive =
+            keyboard.active;
+
+        if (keyboard.active) {
+
+            changed =
+                runtime.updateInput(
+                    input,
+                    database,
+                    libraryStore,
+                    keyboard,
+                    imageCache,
+                    userId
+                );
+
+            if (!keyboard.active)
+                waitForRelease = true;
+
+        } else if (waitForRelease) {
+
+            bool held = false;
+
+            for (int i = 0;
+                 i < Input::B_COUNT;
+                 i++) {
+
+                held = held ||
+                    input.held[i];
+            }
+
+            if (!held)
+                waitForRelease = false;
+
+        } else {
+
+            changed =
+                runtime.updateInput(
+                    input,
+                    database,
+                    libraryStore,
+                    keyboard,
+                    imageCache,
+                    userId
+                );
+        }
+
+        if (runtime.settings.restoreReady) {
+
+            bool restored =
+                RestoreV1::apply(
+                    runtime.app,
+                    runtime.settings,
+                    libraryStore,
+                    runtime.achievements,
+                    imageCache
+                );
+
+            if (restored) {
+
+                refreshProgress(true);
+
+                runtime.app.refresh(
+                    database,
+                    libraryStore,
+                    runtime.stats
+                );
+
+                previousLibrary =
+                    libraryStore.encode();
+
+                runtime.notifications.push(
+                    Notifications::Success,
+                    "Прогресс восстановлен",
+                    "Сохранения загружены"
+                );
+
+            } else {
+
+                runtime.notifications.push(
+                    Notifications::Error,
+                    "Ошибка восстановления",
+                    runtime.app.settings.message
+                );
+            }
+
+            changed = true;
+        }
+
+        // Recalculate statistics only
+        // after library changes.
+
+        if (changed &&
+            runtime.app.ready) {
+
+            std::string currentLibrary =
+                libraryStore.encode();
+
+            if (
+                currentLibrary !=
+                previousLibrary
+            ) {
+
+                previousLibrary =
+                    currentLibrary;
+
+                refreshProgress();
+
+                runtime.app.refresh(
+                    database,
+                    libraryStore,
+                    runtime.stats
+                );
+            }
+        }
+
+        if (keyboardWasActive !=
+            keyboard.active) {
+
+            changed = true;
+        }
+
+        showErrors();
+
+        if (runtime.updateAnimations())
+            changed = true;
+
+        if (changed)
+            dirty = 2;
+
+        if (dirty > 0) {
+
+            runtime.draw(
+                scene,
+                database,
+                libraryStore
+            );
+
+            dirty--;
+        }
+
+        // Do not remove the framebuffer fix.
+
+        scene.SubmitFlip(frame);
+        scene.FrameWait(frame);
+        scene.FrameBufferSwap();
+
+        frame++;
+    }
+
+    return 0;
+}
