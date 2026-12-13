@@ -84,6 +84,9 @@ inline void rectangle(
     );
 }
 
+// Global layout used by the view files (views_achievements.hpp and others).
+Renderer::Layout layout;
+
 #include "runtime_v1.hpp"
 
 RuntimeV1::State runtime;
