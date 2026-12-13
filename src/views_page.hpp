@@ -1,6 +1,8 @@
 #pragma once
 
-std::string joinList(const std::vector<std::string>& items) {
+std::string joinList(
+    const std::vector<std::string>& items
+) {
 
     std::string result;
 
@@ -15,89 +17,69 @@ std::string joinList(const std::vector<std::string>& items) {
     return result;
 }
 
-// Перенос длинного названия с поддержкой UTF-8.
 void drawGameTitle(
     Scene2D& scene,
     const std::string& name
 ) {
 
-    const int maxWidth = 640;
-
-    if (titleFont.measure(name.c_str()) <= maxWidth) {
-
-        titleFont.draw(
-            scene, name.c_str(),
-            430, 135,
-            white, background,
-            maxWidth
-        );
-
-        return;
-    }
-
-    size_t split = 0;
-    size_t lastSpace = std::string::npos;
-
-    const char* begin = name.c_str();
-    const char* p = begin;
-
-    while (*p) {
-
-        size_t previous =
-            static_cast<size_t>(p - begin);
-
-        Text::nextChar(p);
-
-        size_t current =
-            static_cast<size_t>(p - begin);
-
-        std::string part = name.substr(0, current);
-
-        if (titleFont.measure(part.c_str()) > maxWidth)
-            break;
-
-        split = current;
-
-        if (name[previous] == ' ')
-            lastSpace = previous;
-    }
-
-    if (lastSpace != std::string::npos &&
-        lastSpace > 0) {
-
-        split = lastSpace;
-    }
-
-    if (split == 0) {
-
-        titleFont.draw(
-            scene, name.c_str(),
-            430, 135,
-            white, background,
-            maxWidth
-        );
-
-        return;
-    }
-
-    std::string first = name.substr(0, split);
-    std::string second = name.substr(split);
-
-    while (!second.empty() && second[0] == ' ')
-        second.erase(0, 1);
-
-    titleFont.draw(
-        scene, first.c_str(),
-        430, 135,
-        white, background,
-        maxWidth
+    auto lines = GamePage::wrapText(
+        titleFont, name, 640
     );
 
-    titleFont.draw(
-        scene, second.c_str(),
-        430, 190,
-        white, background,
-        maxWidth
+    for (size_t i = 0;
+         i < lines.size() && i < 2;
+         i++) {
+
+        std::string line = lines[i];
+
+        if (i == 1 && lines.size() > 2)
+            line += "...";
+
+        titleFont.draw(
+            scene,
+            line.c_str(),
+            430,
+            130 + static_cast<int>(i) * 55,
+            white,
+            background,
+            640
+        );
+    }
+}
+
+void drawGameButton(
+    Scene2D& scene,
+    Renderer::Rectangle r,
+    const char* label,
+    int index
+) {
+
+    bool focused = page.focus == index;
+
+    Color bg = focused ? accent : card;
+
+    if (focused) {
+
+        Renderer::Rectangle outline = {
+            r.x - 3,
+            r.y - 3,
+            r.width + 6,
+            r.height + 6
+        };
+
+        rectangle(scene, outline, highlight);
+    }
+
+    rectangle(scene, r, bg);
+
+    smallFont.drawCentered(
+        scene,
+        label,
+        r.x + 5,
+        r.y + 38,
+        r.width - 10,
+        white,
+        bg
     );
 }
 
@@ -109,9 +91,10 @@ void drawGamePage(Scene2D& scene) {
     if (!game)
         return;
 
-    Lib::Entry entry = libraryStore.get(game->id);
+    Lib::Entry entry =
+        libraryStore.get(game->id);
 
-    // Обложка игры.
+    // Обложка.
     Renderer::Rectangle coverRect = {
         80, 80, 300, 450
     };
@@ -130,7 +113,8 @@ void drawGamePage(Scene2D& scene) {
             coverRect.x,
             coverRect.y + coverRect.height / 2,
             coverRect.width,
-            white, card
+            white,
+            card
         );
     }
 
@@ -147,10 +131,9 @@ void drawGamePage(Scene2D& scene) {
         imageRect
     );
 
-    // Название игры.
     drawGameTitle(scene, game->name);
 
-    // Год и рейтинг.
+    // Год и рейтинг RAWG.
     std::string meta;
 
     if (game->year > 0)
@@ -163,105 +146,139 @@ void drawGamePage(Scene2D& scene) {
         std::snprintf(
             rating,
             sizeof(rating),
-            "Рейтинг RAWG: %.1f / 5",
+            "RAWG: %.1f / 5",
             static_cast<double>(game->rating)
         );
 
         if (!meta.empty())
-            meta += "  ·  ";
+            meta += "  |  ";
 
         meta += rating;
     }
 
-    if (!meta.empty()) {
-
-        regularFont.draw(
-            scene,
-            meta.c_str(),
-            430, 245,
-            secondary, background,
-            640
-        );
-    }
+    regularFont.draw(
+        scene,
+        meta.c_str(),
+        430, 235,
+        secondary,
+        background,
+        640
+    );
 
     // Жанры.
-    std::string genres = joinList(game->genres);
+    std::string genres =
+        joinList(game->genres);
 
-    if (!genres.empty()) {
+    smallFont.draw(
+        scene,
+        genres.c_str(),
+        430, 280,
+        muted,
+        background,
+        640
+    );
 
-        smallFont.draw(
-            scene,
-            genres.c_str(),
-            430, 290,
-            muted, background,
-            640
-        );
-    }
-
-    // Статус и избранное.
+    // Первый ряд кнопок.
     Renderer::Rectangle statusButton = {
-        430, 335, 315, 64
+        430, 310, 315, 58
     };
 
     Renderer::Rectangle favoriteButton = {
-        765, 335, 315, 64
+        765, 310, 315, 58
     };
 
-    Color statusColor =
-        page.focus == 0 ? accent : card;
+    // Второй ряд кнопок.
+    Renderer::Rectangle ratingButton = {
+        430, 385, 315, 58
+    };
 
-    Color favoriteColor =
-        page.focus == 1 ? accent : card;
-
-    rectangle(scene, statusButton, statusColor);
-    rectangle(scene, favoriteButton, favoriteColor);
+    Renderer::Rectangle notesButton = {
+        765, 385, 315, 58
+    };
 
     std::string statusText =
         entry.status == 0
-        ? std::string("Добавить в список")
+        ? "Добавить в список"
         : std::string("Статус: ") +
             GamePage::statusLabel(entry.status);
 
-    smallFont.drawCentered(
+    drawGameButton(
         scene,
+        statusButton,
         statusText.c_str(),
-        statusButton.x,
-        statusButton.y + 42,
-        statusButton.width,
-        white, statusColor
+        0
     );
 
-    smallFont.drawCentered(
+    drawGameButton(
         scene,
+        favoriteButton,
         entry.favorite
             ? "В избранном"
             : "В избранное",
-        favoriteButton.x,
-        favoriteButton.y + 42,
-        favoriteButton.width,
-        white, favoriteColor
+        1
     );
 
+    char personalRating[64];
+
+    if (entry.rating > 0) {
+
+        std::snprintf(
+            personalRating,
+            sizeof(personalRating),
+            "Моя оценка: %d/10",
+            entry.rating
+        );
+
+    } else {
+
+        std::snprintf(
+            personalRating,
+            sizeof(personalRating),
+            "Оценить игру"
+        );
+    }
+
+    drawGameButton(
+        scene,
+        ratingButton,
+        personalRating,
+        2
+    );
+
+    drawGameButton(
+        scene,
+        notesButton,
+        entry.notes.empty()
+            ? "Добавить заметку"
+            : "Изменить заметку",
+        3
+    );
+
+    // Подсказка управления.
     if (saveFailed) {
 
         smallFont.draw(
             scene,
-            "Не удалось сохранить библиотеку",
-            430, 445,
-            red, background,
-            650
+            "Ошибка сохранения",
+            430, 485,
+            red,
+            background,
+            640
+        );
+
+    } else {
+
+        smallFont.draw(
+            scene,
+            "X: выбрать | O: назад",
+            430, 485,
+            muted,
+            background,
+            640
         );
     }
 
-    smallFont.draw(
-        scene,
-        "Данные: RAWG",
-        430, 490,
-        muted, background,
-        640
-    );
-
-    // Панель описания.
+    // Описание игры.
     Renderer::Rectangle panel = {
         80, 560, 1760, 380
     };
@@ -274,7 +291,8 @@ void drawGamePage(Scene2D& scene) {
             scene,
             "Описание отсутствует",
             110, 612,
-            muted, card
+            muted,
+            card
         );
 
     } else {
@@ -294,25 +312,58 @@ void drawGamePage(Scene2D& scene) {
             smallFont.draw(
                 scene,
                 page.lines[index].c_str(),
-                110, 612 + i * 40,
-                white, card,
+                110,
+                612 + i * 40,
+                white,
+                card,
                 1700,
-                560, 940
+                560,
+                940
             );
         }
 
         if (page.descLine +
             GamePage::VISIBLE_LINES <
-            static_cast<int>(page.lines.size())) {
+            static_cast<int>(
+                page.lines.size()
+            )) {
 
             smallFont.draw(
                 scene,
-                "Вниз: ещё",
-                1640, 920,
-                muted, card,
-                180
+                "Ещё...",
+                1710, 925,
+                muted,
+                card,
+                100
             );
         }
+    }
+
+    // Предпросмотр личной заметки.
+    if (!entry.notes.empty()) {
+
+        Renderer::Rectangle notePanel = {
+            1100, 505, 740, 42
+        };
+
+        rectangle(
+            scene,
+            notePanel,
+            sidebar
+        );
+
+        std::string preview =
+            "Заметка: " + entry.notes;
+
+        smallFont.draw(
+            scene,
+            preview.c_str(),
+            notePanel.x + 10,
+            notePanel.y + 29,
+            highlight,
+            sidebar,
+            notePanel.width - 20
+        );
     }
 }
 
