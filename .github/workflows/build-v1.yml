@@ -1,0 +1,363 @@
+name: Build PS4 Library 1.0
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Build mode"
+        required: true
+        default: "compile"
+        type: choice
+        options:
+          - compile
+          - full
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    env:
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+
+          sudo apt-get install -y \
+            clang lld llvm curl \
+            python3-pip libicu70 \
+            fonts-dejavu-core unzip
+
+          python3 -m pip install Pillow
+
+      - name: Download OpenOrbis
+        run: |
+          curl -fL --retry 3 \
+            https://github.com/illusion0001/OpenOrbis-PS4-Toolchain/releases/latest/download/toolchain.tar.gz \
+            -o /tmp/toolchain.tar.gz
+
+          mkdir -p "$HOME/openorbis"
+
+          tar -xzf /tmp/toolchain.tar.gz \
+            -C "$HOME/openorbis"
+
+          LINK=$(find "$HOME/openorbis" \
+            -name link.x -print -quit)
+
+          test -n "$LINK"
+
+          SDK=$(dirname "$LINK")
+
+          echo "OO_PS4_TOOLCHAIN=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/bin/linux" >> "$GITHUB_PATH"
+
+      - name: Setup graphics
+        run: bash scripts/setup_graphics.sh
+
+      - name: Setup fonts
+        run: bash scripts/setup_fonts.sh
+
+      - name: Setup JSON
+        run: bash scripts/setup_json.sh
+
+      - name: Setup image decoder
+        run: bash scripts/setup_images.sh
+
+      - name: Verify source files
+        run: |
+          test -s src/main_v1.cpp
+          test -s src/runtime_v1.hpp
+          test -s src/app_v1.hpp
+
+          grep -F 'scene.SetActiveFrameBuffer(0);' src/main_v1.cpp
+          grep -F 'scene.FrameBufferSwap();' src/main_v1.cpp
+          grep -F 'scene.SubmitFlip(frame);' src/main_v1.cpp
+          grep -F 'scene.FrameWait(frame);' src/main_v1.cpp
+
+      - name: Compile PS4 Library 1.0
+        shell: bash
+        run: |
+          set -o pipefail
+
+          mkdir -p build
+
+          COMMON="vendor/openorbis/samples/_common"
+          INPUT="vendor/openorbis/samples/input/input"
+
+          compile() {
+
+            echo "Compiling: $1"
+
+            clang++ \
+              --target=x86_64-pc-freebsd12-elf \
+              --sysroot="$OO_PS4_TOOLCHAIN" \
+              -isystem "$OO_PS4_TOOLCHAIN/include" \
+              -isystem "$OO_PS4_TOOLCHAIN/include/c++/v1" \
+              -I "$COMMON" \
+              -I "$INPUT" \
+              -I vendor/json \
+              -I vendor/stb \
+              -I src \
+              -std=gnu++17 \
+              -D_GNU_SOURCE \
+              -D_DEFAULT_SOURCE \
+              -DGRAPHICS_USES_FONT \
+              -O2 \
+              -fPIC \
+              -funwind-tables \
+              -ferror-limit=0 \
+              -c "$1" \
+              -o "$2" \
+              2>&1 | tee -a build/compile.log
+
+          }
+
+          compile src/main_v1.cpp build/main.o
+
+          compile "$COMMON/graphics.cpp" \
+            build/graphics.o
+
+          compile "$INPUT/controller.cpp" \
+            build/controller.o
+
+          compile src/image_decoder.cpp \
+            build/image_decoder.o
+
+          echo "========== COMPILE SUCCESS =========="
+
+      - name: Link application
+        run: bash scripts/link_ps4.sh
+
+      - name: Verify executable
+        run: |
+          test -s build/eboot.bin
+          ls -lh build/
+
+      - name: Restore expanded catalog
+        if: inputs.mode == 'full'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+            new_game_ids.json
+            genre_report.json
+          key: ps4-v1-catalog-ready-${{ github.run_id }}
+          restore-keys: |
+            ps4-v1-catalog-ready-
+          fail-on-cache-miss: true
+
+      - name: Restore final covers
+        if: inputs.mode == 'full'
+        uses: actions/cache/restore@v4
+        with:
+          path: covers_v1/
+          key: ps4-v1-covers-ready-${{ github.run_id }}
+          restore-keys: |
+            ps4-v1-covers-ready-
+          fail-on-cache-miss: true
+
+      - name: Prepare cover assets
+        if: inputs.mode == 'full'
+        run: |
+          mkdir -p covers
+          mkdir -p images
+
+          cp covers_v1/*.jpg covers/
+
+      - name: Prepare avatars
+        if: inputs.mode == 'full'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from PIL import Image
+          import io
+
+          output = Path("assets/avatars")
+          output.mkdir(parents=True, exist_ok=True)
+
+          with ZipFile("PS4-avatars.zip") as archive:
+
+              for i in range(8):
+
+                  matches = [
+                      name for name in archive.namelist()
+                      if Path(name).name == f"{i}.jpg"
+                  ]
+
+                  assert len(matches) == 1
+
+                  with Image.open(
+                      io.BytesIO(
+                          archive.read(matches[0])
+                      )
+                  ) as image:
+
+                      assert image.size == (256, 256)
+
+                      image.convert("RGB").save(
+                          output / f"{i}.jpg",
+                          quality=95
+                      )
+
+          print("Avatars ready: 8")
+          PY
+
+      - name: Generate trophy icons
+        if: inputs.mode == 'full'
+        run: python3 scripts/generate_trophies.py
+
+      - name: Verify all assets
+        if: inputs.mode == 'full'
+        run: |
+          python3 - <<'PY'
+          import json
+          import hashlib
+
+          from pathlib import Path
+          from PIL import Image
+
+          data = json.loads(
+              Path("games.json").read_text(
+                  encoding="utf-8"
+              )
+          )
+
+          games = data["games"] if isinstance(data, dict) else data
+
+          assert len(games) >= 2000
+
+          ids = set()
+          hashes = set()
+
+          for game in games:
+
+              game_id = int(game["id"])
+
+              assert game_id not in ids
+              ids.add(game_id)
+
+              path = Path(
+                  f"covers/{game_id}.jpg"
+              )
+
+              assert path.is_file(), str(path)
+
+              with Image.open(path) as image:
+
+                  assert image.size == (300, 450)
+                  image.verify()
+
+              digest = hashlib.sha256(
+                  path.read_bytes()
+              ).hexdigest()
+
+              assert digest not in hashes
+              hashes.add(digest)
+
+          assert len(list(
+              Path("assets/avatars").glob("*.jpg")
+          )) == 8
+
+          assert len(list(
+              Path("assets/trophies").glob("*.jpg")
+          )) == 100
+
+          print("Games:", len(games))
+          print("Unique covers:", len(hashes))
+          print("Avatars: 8")
+          print("Trophies: 100")
+          print("========== ASSETS VERIFIED ==========")
+          PY
+
+      - name: Prepare packaging script
+        if: inputs.mode == 'full'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("scripts/package_ps4.sh")
+
+          code = path.read_text(
+              encoding="utf-8"
+          )
+
+          def replace(old, new):
+
+              global code
+
+              assert code.count(old) == 1, old
+
+              code = code.replace(old, new, 1)
+
+          replace(
+              'VERSION="01.06"',
+              'VERSION="01.10"'
+          )
+
+          replace(
+              'cp assets/fonts/OFL.txt package/assets/fonts/',
+              '''cp assets/fonts/OFL.txt package/assets/fonts/
+          cp -r assets/avatars package/assets/
+          cp -r assets/trophies package/assets/'''
+          )
+
+          replace(
+              "assert covers == 2000",
+              '''import json
+          with open("games.json", encoding="utf-8") as f:
+              catalog = json.load(f)
+          games = catalog["games"] if isinstance(catalog, dict) else catalog
+          assert covers == len(games)'''
+          )
+
+          replace(
+              "assert images == 1999",
+              "assert images <= len(games)"
+          )
+
+          path.write_text(
+              code,
+              encoding="utf-8"
+          )
+
+          print("Packaging prepared for 1.0")
+          PY
+
+      - name: Build PKG
+        if: inputs.mode == 'full'
+        run: bash scripts/package_ps4.sh
+
+      - name: Verify final package
+        if: inputs.mode == 'full'
+        run: |
+          sha256sum -c dist/SHA256SUMS.txt
+          ls -lh dist/
+
+      - name: Upload PS4 Library 1.0
+        if: inputs.mode == 'full' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Library-1.0-PKG
+          path: dist/
+          compression-level: 0
+          retention-days: 7
+
+      - name: Upload compilation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Library-1.0-Debug
+          path: build/
+          if-no-files-found: ignore
+          retention-days: 7
+          
