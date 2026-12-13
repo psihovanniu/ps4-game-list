@@ -1,0 +1,451 @@
+#pragma once
+
+#include <string>
+#include <vector>
+#include <cerrno>
+#include <unistd.h>
+
+#include "app_v1.hpp"
+#include "achievements.hpp"
+#include "input_settings_v1.hpp"
+
+namespace RestoreV1 {
+
+    struct File {
+
+        std::string path;
+        std::string previous;
+        std::string incoming;
+
+        bool existed = false;
+    };
+
+    inline bool snapshot(File& file) {
+
+        if (Lib::Store::readFile(
+            file.path, file.previous
+        )) {
+
+            file.existed = true;
+            return true;
+        }
+
+        errno = 0;
+
+        if (access(
+            file.path.c_str(), F_OK
+        ) != 0 && errno == ENOENT) {
+
+            file.existed = false;
+            return true;
+        }
+
+        return false;
+    }
+
+    inline bool rollback(
+        const std::vector<File>& files
+    ) {
+
+        bool ok = true;
+
+        for (const auto& file : files) {
+
+            if (file.existed) {
+
+                if (!Lib::Store::writeAtomic(
+                    file.path,
+                    file.previous
+                )) {
+
+                    ok = false;
+                }
+
+            } else {
+
+                errno = 0;
+
+                if (unlink(
+                    file.path.c_str()
+                ) != 0 && errno != ENOENT) {
+
+                    ok = false;
+                }
+            }
+        }
+
+        return ok;
+    }
+
+    inline bool validateAchievements(
+        const Lib::Json& data
+    ) {
+
+        if (!data.is_object() ||
+            !data.contains("unlocked") ||
+            !data["unlocked"].is_array())
+            return false;
+
+        for (const auto& item :
+             data["unlocked"]) {
+
+            if (!item.is_string())
+                return false;
+        }
+
+        return true;
+    }
+
+    inline bool apply(
+        AppV1::State& app,
+        InputSettingsV1::State& state,
+        Lib::Store& library,
+        Achievements::Store& achievements,
+        Images::Cache& cache
+    ) {
+
+        if (!state.restoreReady)
+            return false;
+
+        auto pending = state.pending;
+
+        state.clearPending();
+
+        const std::string libraryPath =
+            library.path;
+
+        const std::string playerPath =
+            "/data/gamelist/player_data.json";
+
+        const std::string achievementsPath =
+            "/data/gamelist/achievements.json";
+
+        if (libraryPath.empty() ||
+            !library.writable ||
+            !app.playerReady) {
+
+            app.settings.message =
+                "Сохранения недоступны";
+
+            return false;
+        }
+
+        std::vector<File> files;
+
+        try {
+
+            if (!pending.is_object() ||
+                pending.value("format", "") !=
+                    "PS4LibraryBackup" ||
+                pending.value("version", 0) != 1) {
+
+                app.settings.message =
+                    "Неизвестный формат копии";
+
+                return false;
+            }
+
+            Lib::Store checkedLibrary;
+
+            PlayerData::Store checkedPlayer;
+
+            if (!checkedLibrary.decode(
+                pending.at("library").dump()
+            )) {
+
+                app.settings.message =
+                    "Повреждена библиотека";
+
+                return false;
+            }
+
+            if (!checkedPlayer.decode(
+                pending.at("player").dump()
+            )) {
+
+                app.settings.message =
+                    "Повреждены данные игрока";
+
+                return false;
+            }
+
+            if (!validateAchievements(
+                pending.at("achievements")
+            )) {
+
+                app.settings.message =
+                    "Повреждены достижения";
+
+                return false;
+            }
+
+            files.push_back({
+
+                libraryPath,
+                "",
+                pending.at("library").dump(2),
+                false
+            });
+
+            files.push_back({
+
+                playerPath,
+                "",
+                pending.at("player").dump(2),
+                false
+            });
+
+            files.push_back({
+
+                achievementsPath,
+                "",
+                pending.at("achievements").dump(2),
+                false
+            });
+
+        } catch (...) {
+
+            app.settings.message =
+                "Ошибка чтения резервной копии";
+
+            return false;
+        }
+
+        // Preserve current files before writing.
+
+        for (auto& file : files) {
+
+            if (!snapshot(file)) {
+
+                app.settings.message =
+                    "Не удалось сохранить оригиналы";
+
+                return false;
+            }
+        }
+
+        // Save recovery journal.
+
+        const std::string journalPath =
+            "/data/gamelist/restore_pending.json";
+
+        Lib::Json journal;
+
+        journal["version"] = 1;
+        journal["files"] = Lib::Json::array();
+
+        for (const auto& file : files) {
+
+            journal["files"].push_back({
+
+                {"path", file.path},
+                {"existed", file.existed},
+                {"previous", file.previous}
+            });
+        }
+
+        if (!Lib::Store::writeAtomic(
+            journalPath,
+            journal.dump(2)
+        )) {
+
+            app.settings.message =
+                "Ошибка создания журнала";
+
+            return false;
+        }
+
+        // Replace files only after validation.
+
+        bool written = true;
+
+        for (const auto& file : files) {
+
+            if (!Lib::Store::writeAtomic(
+                file.path,
+                file.incoming
+            )) {
+
+                written = false;
+                break;
+            }
+        }
+
+        bool loaded = false;
+
+        if (written) {
+
+            bool a = library.load(
+                libraryPath
+            );
+
+            bool b = app.player.load(
+                playerPath
+            );
+
+            bool c = achievements.load(
+                achievementsPath
+            );
+
+            loaded = a && b && c;
+        }
+
+        if (!written || !loaded) {
+
+            bool recovered = rollback(files);
+
+            bool a = library.load(libraryPath);
+
+            bool b = app.player.load(playerPath);
+
+            bool c = achievements.load(
+                achievementsPath
+            );
+
+            recovered =
+                recovered && a && b && c;
+
+            if (recovered) {
+
+                unlink(journalPath.c_str());
+
+            } else {
+
+                app.ready = false;
+                app.playerReady = false;
+                library.writable = false;
+
+                app.error =
+                    "Требуется восстановление данных";
+            }
+
+            app.settings.message =
+                recovered
+
+                ? "Ошибка импорта. Прогресс восстановлен"
+
+                : "Ошибка восстановления. Сохранён журнал";
+
+            return false;
+        }
+
+        if (unlink(journalPath.c_str()) != 0) {
+
+            app.ready = false;
+            app.playerReady = false;
+            library.writable = false;
+
+            app.error =
+                "Не удалось завершить восстановление";
+
+            return false;
+        }
+
+        app.playerReady = true;
+
+        app.design.theme = std::clamp(
+            library.settings.theme,
+            0,
+            Design::THEME_COUNT - 1
+        );
+
+        cache.clear();
+
+        cache.setPerformanceMode(
+            library.settings.performanceMode
+        );
+
+        app.settings.message =
+            "Прогресс успешно восстановлен";
+
+        app.error.clear();
+
+        return true;
+    }
+
+    inline bool recoverInterrupted() {
+
+        const std::string path =
+            "/data/gamelist/restore_pending.json";
+
+        std::string text;
+
+        if (!Lib::Store::readFile(
+            path, text
+        )) {
+
+            errno = 0;
+
+            return access(
+                path.c_str(), F_OK
+            ) != 0 && errno == ENOENT;
+        }
+
+        try {
+
+            auto journal =
+                Lib::Json::parse(text);
+
+            if (journal.value("version", 0) != 1)
+                return false;
+
+            const auto& items =
+                journal.at("files");
+
+            if (!items.is_array() ||
+                items.size() != 3)
+                return false;
+
+            std::vector<File> files;
+
+            for (const auto& item : items) {
+
+                File file;
+
+                file.path =
+                    item.at("path").get<
+                        std::string
+                    >();
+
+                if (
+                    file.path !=
+                        "/data/gamelist/library.json" &&
+
+                    file.path !=
+                        "/data/gamelist/player_data.json" &&
+
+                    file.path !=
+                        "/data/gamelist/achievements.json"
+                ) {
+
+                    return false;
+                }
+
+                for (const auto& existing : files) {
+
+                    if (existing.path == file.path)
+                        return false;
+                }
+
+                file.existed =
+                    item.at("existed").get<bool>();
+
+                file.previous =
+                    item.at("previous").get<
+                        std::string
+                    >();
+
+                files.push_back(file);
+            }
+
+            if (!rollback(files))
+                return false;
+
+            return unlink(path.c_str()) == 0;
+
+        } catch (...) {
+
+            return false;
+        }
+    }
+}
