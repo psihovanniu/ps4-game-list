@@ -112,11 +112,9 @@ namespace Text {
 
                     const uint8_t* source =
                         pitch >= 0
-                        ? slot->bitmap.buffer
-                            + y * pitch
+                        ? slot->bitmap.buffer + y * pitch
                         : slot->bitmap.buffer
-                            + (glyph.height - 1 - y)
-                            * (-pitch);
+                            + (glyph.height - 1 - y) * (-pitch);
 
                     for (int x = 0; x < glyph.width; x++) {
 
@@ -233,6 +231,7 @@ namespace Text {
             return width;
         }
 
+        // ВРЕМЕННО ОТКЛЮЧЕНО ДЛЯ ДИАГНОСТИКИ
         void draw(
             Scene2D& scene,
             const char* text,
@@ -244,72 +243,10 @@ namespace Text {
             int clipTop = 0,
             int clipBottom = 1080
         ) {
-
-            if (!face || !text || maxWidth <= 0)
-                return;
-
-            int penX = x;
-            int right = x + maxWidth;
-
-            bool truncate =
-                measure(text) > maxWidth;
-
-            int ellipsisWidth =
-                getGlyph(0x2026).advance;
-
-            if (truncate &&
-                ellipsisWidth > maxWidth)
-                return;
-
-            int limit = truncate
-                ? right - ellipsisWidth
-                : right;
-
-            const char* p = text;
-
-            while (*p && *p != '\n') {
-
-                uint32_t code = nextChar(p);
-
-                int advance =
-                    getGlyph(code).advance;
-
-                if (penX + advance > limit)
-                    break;
-
-                drawGlyph(
-                    scene,
-                    code,
-                    penX,
-                    y,
-                    x,
-                    clipTop,
-                    right,
-                    clipBottom,
-                    fg,
-                    bg
-                );
-
-                penX += advance;
-            }
-
-            if (truncate) {
-
-                drawGlyph(
-                    scene,
-                    0x2026,
-                    penX,
-                    y,
-                    x,
-                    clipTop,
-                    right,
-                    clipBottom,
-                    fg,
-                    bg
-                );
-            }
+            // Отрисовка текста временно отключена.
         }
 
+        // ВРЕМЕННО ОТКЛЮЧЕНО ДЛЯ ДИАГНОСТИКИ
         void drawCentered(
             Scene2D& scene,
             const char* text,
@@ -319,24 +256,7 @@ namespace Text {
             Color fg,
             Color bg
         ) {
-
-            int textWidth = measure(text);
-
-            if (textWidth > width)
-                textWidth = width;
-
-            int startX =
-                x + (width - textWidth) / 2;
-
-            draw(
-                scene,
-                text,
-                startX,
-                y,
-                fg,
-                bg,
-                width - (startX - x)
-            );
+            // Отрисовка текста временно отключена.
         }
 
         size_t cachedGlyphs() const {
