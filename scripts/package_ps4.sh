@@ -43,8 +43,6 @@ cp "$RIGHT" package/sce_sys/about/right.sprx
 
 echo "========== COPYING SYSTEM MODULES =========="
 
-# The OpenOrbis libc and Fios2 modules must ship inside the package
-# (sce_module/), exactly like in the official samples.
 for MOD in libc.prx libSceFios2.prx; do
 
   SRC="$SDK/samples/hello_world/sce_module/$MOD"
@@ -131,20 +129,16 @@ test -s "$SFO"
 
 echo "========== CREATING GP4 =========="
 
-mapfile -t FILES < <(
-  find eboot.bin games.json \
-    sce_sys sce_module assets covers images \
-    -type f \
-    ! -name cover_sources.json \
-    | sort
-)
+echo "Scanning package directory..."
 
-echo "Files to package: ${#FILES[@]}"
-
+# IMPORTANT:
+# Use --path instead of --files.
+# This avoids Linux ARG_MAX when the package contains
+# thousands of covers and background images.
 "$TOOLS/create-gp4" \
   -out pkg.gp4 \
   --content-id="$CONTENT_ID" \
-  --files "${FILES[*]}"
+  --path .
 
 test -s pkg.gp4
 
