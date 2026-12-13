@@ -38,6 +38,7 @@ struct Settings {
     bool autoBackup = true;
     bool performanceMode = false;
     bool showFPS = false;
+    bool animations = true;
     int theme = 0;
     int catalogSort = 0;
     int librarySort = 0;
@@ -203,8 +204,11 @@ struct Store {
                 newSettings.showFPS =
                     s.value("showFPS", false);
 
+                newSettings.animations =
+                    s.value("animations", true);
+
                 newSettings.theme = std::clamp(
-                    s.value("theme", 0), 0, 2
+                    s.value("theme", 0), 0, 5
                 );
 
                 newSettings.catalogSort = std::clamp(
@@ -257,6 +261,7 @@ struct Store {
             {"autoBackup", settings.autoBackup},
             {"performanceMode", settings.performanceMode},
             {"showFPS", settings.showFPS},
+            {"animations", settings.animations},
             {"theme", settings.theme},
             {"catalogSort", settings.catalogSort},
             {"librarySort", settings.librarySort}
@@ -416,85 +421,4 @@ struct Store {
         return writeAtomic(path + ".bak", encode());
     }
 
-    bool restoreBackup() {
-
-        if (path.empty())
-            return false;
-
-        std::string data;
-
-        if (!readFile(path + ".bak", data))
-            return false;
-
-        Store recovered;
-
-        if (!recovered.decode(data))
-            return false;
-
-        if (!writeAtomic(
-            path + ".before_restore", encode()
-        ))
-            return false;
-
-        if (!writeAtomic(path, data))
-            return false;
-
-        entries.swap(recovered.entries);
-        profile = recovered.profile;
-        settings = recovered.settings;
-
-        writable = true;
-        errorMsg.clear();
-
-        return true;
-    }
-
-    bool save() {
-
-        errorMsg.clear();
-
-        if (!writable || path.empty()) {
-            errorMsg = "Save disabled";
-            return false;
-        }
-
-        std::string data = encode();
-
-        if (settings.autoBackup) {
-
-            std::string previous;
-            Store validated;
-
-            if (readFile(path, previous) &&
-                validated.decode(previous)) {
-
-                if (!writeAtomic(
-                    path + ".bak", previous
-                )) {
-                    errorMsg = "Backup failed";
-                    return false;
-                }
-
-            } else if (access(
-                (path + ".bak").c_str(), F_OK
-            ) != 0) {
-
-                if (!writeAtomic(
-                    path + ".bak", data
-                )) {
-                    errorMsg = "Backup failed";
-                    return false;
-                }
-            }
-        }
-
-        if (!writeAtomic(path, data)) {
-            errorMsg = "Save failed";
-            return false;
-        }
-
-        return true;
-    }
-};
-
-}
+    bool 
