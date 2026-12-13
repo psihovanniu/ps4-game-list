@@ -6,6 +6,7 @@
 #include <vector>
 #include <algorithm>
 #include <utility>
+#include <memory>
 
 #include "stb_image.h"
 #include "graphics.h"
@@ -35,15 +36,81 @@ namespace Images {
 
         uint64_t counter = 0;
 
+        size_t maxEntries = 48;
+
+        size_t maxMemory =
+            32 * 1024 * 1024;
+
+        void evictOldest() {
+
+            if (entries.empty())
+                return;
+
+            auto oldest = std::min_element(
+                entries.begin(),
+                entries.end(),
+
+                [](const Image& a,
+                   const Image& b) {
+
+                    return a.lastUsed <
+                           b.lastUsed;
+                }
+            );
+
+            entries.erase(oldest);
+        }
+
+        void trim(size_t incoming = 0) {
+
+            while (!entries.empty() &&
+
+                (
+                    entries.size() >= maxEntries ||
+
+                    memoryUsage() + incoming >
+                        maxMemory
+                )
+            ) {
+
+                evictOldest();
+            }
+        }
+
     public:
 
         Cache() {
+
             entries.reserve(CACHE_LIMIT);
+        }
+
+        void setPerformanceMode(bool enabled) {
+
+            maxEntries = enabled ? 24 : 48;
+
+            maxMemory = enabled
+                ? 16 * 1024 * 1024
+                : 32 * 1024 * 1024;
+
+            while (!entries.empty() &&
+
+                (
+                    entries.size() > maxEntries ||
+
+                    memoryUsage() > maxMemory
+                )
+            ) {
+
+                evictOldest();
+            }
         }
 
         const Image* get(
             const std::string& path
         ) {
+
+            if (path.empty())
+                return nullptr;
 
             counter++;
 
@@ -67,6 +134,7 @@ namespace Images {
                 &height,
                 &channels
             )) {
+
                 return nullptr;
             }
 
@@ -76,18 +144,53 @@ namespace Images {
                 width > 1024 ||
                 height > 1024
             ) {
+
                 return nullptr;
             }
 
-            unsigned char* data = stbi_load(
-                path.c_str(),
-                &width,
-                &height,
-                &channels,
-                3
+            size_t bytes =
+                static_cast<size_t>(width) *
+                height * 3;
+
+            if (bytes > maxMemory)
+                return nullptr;
+
+            trim(bytes);
+
+            std::unique_ptr<
+                unsigned char,
+                decltype(&stbi_image_free)
+            > data(
+
+                stbi_load(
+                    path.c_str(),
+                    &width,
+                    &height,
+                    &channels,
+                    3
+                ),
+
+                &stbi_image_free
             );
 
             if (!data)
+                return nullptr;
+
+            if (
+                width <= 0 ||
+                height <= 0 ||
+                width > 1024 ||
+                height > 1024
+            ) {
+
+                return nullptr;
+            }
+
+            bytes =
+                static_cast<size_t>(width) *
+                height * 3;
+
+            if (bytes > maxMemory)
                 return nullptr;
 
             Image image;
@@ -97,35 +200,17 @@ namespace Images {
             image.height = height;
             image.lastUsed = counter;
 
-            size_t bytes =
-                static_cast<size_t>(width)
-                * height * 3;
-
             image.pixels.assign(
-                data,
-                data + bytes
+                data.get(),
+                data.get() + bytes
             );
 
-            stbi_image_free(data);
+            data.reset();
 
-            if (entries.size() >= CACHE_LIMIT) {
+            trim(image.pixels.capacity());
 
-                auto oldest = std::min_element(
-                    entries.begin(),
-                    entries.end(),
-
-                    [](const Image& a,
-                       const Image& b) {
-
-                        return a.lastUsed
-                            < b.lastUsed;
-                    }
-                );
-
-                *oldest = std::move(image);
-
-                return &(*oldest);
-            }
+            if (image.pixels.capacity() > maxMemory)
+                return nullptr;
 
             entries.push_back(
                 std::move(image)
@@ -140,7 +225,22 @@ namespace Images {
             Renderer::Rectangle r
         ) {
 
-            if (r.width <= 0 || r.height <= 0)
+            if (r.width <= 0 ||
+                r.height <= 0)
+                return false;
+
+            int x1 = std::max(0, r.x);
+            int y1 = std::max(0, r.y);
+
+            int x2 = std::min(
+                1920, r.x + r.width
+            );
+
+            int y2 = std::min(
+                1080, r.y + r.height
+            );
+
+            if (x2 <= x1 || y2 <= y1)
                 return false;
 
             const Image* image = get(path);
@@ -148,37 +248,58 @@ namespace Images {
             if (!image)
                 return false;
 
-            for (int y = 0; y < r.height; y++) {
+            if (image->width <= 0 ||
+                image->height <= 0)
+                return false;
 
-                int py = r.y + y;
+            size_t expected =
+                static_cast<size_t>(image->width) *
+                image->height * 3;
 
-                if (py < 0 || py >= 1080)
-                    continue;
+            if (image->pixels.size() < expected)
+                return false;
+
+            std::vector<size_t> offsets;
+
+            offsets.reserve(x2 - x1);
+
+            for (int px = x1; px < x2; px++) {
+
+                int sx =
+                    (px - r.x) *
+                    image->width /
+                    r.width;
+
+                offsets.push_back(
+                    static_cast<size_t>(sx) * 3
+                );
+            }
+
+            for (int py = y1; py < y2; py++) {
 
                 int sy =
-                    y * image->height
-                    / r.height;
+                    (py - r.y) *
+                    image->height /
+                    r.height;
 
-                for (int x = 0; x < r.width; x++) {
+                size_t rowOffset =
+                    static_cast<size_t>(sy) *
+                    image->width * 3;
 
-                    int px = r.x + x;
-
-                    if (px < 0 || px >= 1920)
-                        continue;
-
-                    int sx =
-                        x * image->width
-                        / r.width;
+                for (int px = x1;
+                     px < x2;
+                     px++) {
 
                     size_t offset =
-                        (
-                            sy * image->width
-                            + sx
-                        ) * 3;
+                        rowOffset +
+                        offsets[px - x1];
 
                     Color color = {
+
                         image->pixels[offset],
+
                         image->pixels[offset + 1],
+
                         image->pixels[offset + 2]
                     };
 
@@ -201,6 +322,7 @@ namespace Images {
         }
 
         size_t count() const {
+
             return entries.size();
         }
 
@@ -210,10 +332,21 @@ namespace Images {
 
             for (const auto& image : entries) {
 
-                total += image.pixels.capacity();
+                total +=
+                    image.pixels.capacity();
             }
 
             return total;
+        }
+
+        size_t memoryLimit() const {
+
+            return maxMemory;
+        }
+
+        size_t entryLimit() const {
+
+            return maxEntries;
         }
     };
 }
