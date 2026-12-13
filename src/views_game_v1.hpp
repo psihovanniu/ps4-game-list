@@ -1,789 +1,411 @@
 #pragma once
 
-#include <string>
-#include <vector>
-#include <algorithm>
-#include <cstdio>
+#include "app_v1.hpp"
 
-#include "design.hpp"
-#include "player_data.hpp"
-#include "game_page.hpp"
-#include "views_home_v1.hpp"
+namespace AppScreenV1 {
 
-namespace GameScreenV1 {
-
-    enum Action {
-
-        Status = 0,
-        Favorite,
-        Rating,
-        Playtime,
-        Collections,
-        Notes,
-
-        ActionCount
-    };
-
-    constexpr int DESCRIPTION_LINES = 6;
-
-    struct State {
-
-        bool open = false;
-
-        int gameId = 0;
-        int sourcePage = 0;
-
-        int selected = 0;
-        int descScroll = 0;
-        int noteScroll = 0;
-
-        bool showNotes = false;
-
-        bool ratingOpen = false;
-        int ratingValue = 0;
-
-        bool playtimeOpen = false;
-        int playtimeValue = 0;
-
-        bool collectionsOpen = false;
-        int collectionSelected = 0;
-        int collectionScroll = 0;
-
-        std::vector<std::string> description;
-        std::vector<std::string> notes;
-
-        void reset() {
-
-            *this = State{};
-        }
-
-        void enter(
-            const Catalog::Game& game,
-            const Lib::Entry& entry,
-            int from
-        ) {
-
-            reset();
-
-            open = true;
-            gameId = game.id;
-            sourcePage = from;
-
-            description = GamePage::wrapText(
-                smallFont,
-                GamePage::cleanText(
-                    game.description
-                ),
-                1120
-            );
-
-            refreshNotes(entry.notes);
-        }
-
-        void refreshNotes(
-            const std::string& value
-        ) {
-
-            notes = GamePage::wrapText(
-                smallFont,
-                value,
-                1120
-            );
-
-            noteScroll = 0;
-        }
-
-        bool move(int dx, int dy) {
-
-            int previous = selected;
-
-            int column = selected % 2;
-            int row = selected / 2;
-
-            column = std::clamp(
-                column + dx, 0, 1
-            );
-
-            row = std::clamp(
-                row + dy, 0, 2
-            );
-
-            selected = row * 2 + column;
-
-            return selected != previous;
-        }
-
-        void scrollText(int delta) {
-
-            auto& position =
-                showNotes ? noteScroll : descScroll;
-
-            const auto& lines =
-                showNotes ? notes : description;
-
-            int maximum = std::max(
-                0,
-                static_cast<int>(lines.size()) -
-                    DESCRIPTION_LINES
-            );
-
-            position = std::clamp(
-                position + delta,
-                0,
-                maximum
-            );
-        }
-
-        void moveCollection(
-            int delta,
-            int count
-        ) {
-
-            if (count <= 0) {
-
-                collectionSelected = 0;
-                collectionScroll = 0;
-
-                return;
-            }
-
-            collectionSelected = std::clamp(
-                collectionSelected + delta,
-                0,
-                count - 1
-            );
-
-            if (collectionSelected <
-                collectionScroll) {
-
-                collectionScroll =
-                    collectionSelected;
-            }
-
-            if (collectionSelected >=
-                collectionScroll + 7) {
-
-                collectionScroll =
-                    collectionSelected - 6;
-            }
-
-            collectionScroll = std::clamp(
-                collectionScroll,
-                0,
-                std::max(0, count - 7)
-            );
-        }
-    };
-
-    inline std::string formatTime(int minutes) {
-
-        minutes = std::max(0, minutes);
-
-        int hours = minutes / 60;
-        int remainder = minutes % 60;
-
-        return std::to_string(hours) +
-            " ч " +
-            std::to_string(remainder) +
-            " мин";
-    }
-
-    inline int collectionCount(
-        const PlayerData::Store& player,
-        int gameId
-    ) {
-
-        int count = 0;
-
-        for (const auto& c : player.collections) {
-
-            if (std::find(
-                c.games.begin(),
-                c.games.end(),
-                gameId
-            ) != c.games.end()) {
-
-                count++;
-            }
-        }
-
-        return count;
-    }
-
-    inline void drawModal(
+    inline void drawSidebar(
         Scene2D& scene,
-        Renderer::Rectangle r,
-        const char* title,
-        const Design::Theme& theme
+        const AppV1::State& app,
+        const Lib::Store& library,
+        const Recommendations::Statistics& stats
     ) {
+
+        const auto& theme =
+            app.design.colors();
+
+        const auto& layout =
+            app.layout;
 
         rectangle(
             scene,
-            Design::expand(r, 4),
-            theme.border
+            layout.sidebar(),
+            theme.sidebar
         );
 
-        rectangle(scene, r, theme.sidebar);
-
-        titleFont.draw(
-            scene,
-            title,
-            r.x + 30,
-            r.y + 65,
-            theme.text,
-            theme.sidebar,
-            r.width - 60
-        );
-    }
-
-    inline void drawRating(
-        Scene2D& scene,
-        const State& state,
-        const Design::Theme& theme
-    ) {
-
-        Renderer::Rectangle r = {
-            410, 290, 1100, 500
-        };
-
-        drawModal(
-            scene,
-            r,
-            "Моя оценка",
-            theme
-        );
-
-        std::string value =
-            state.ratingValue == 0
-                ? "Без оценки"
-                : std::to_string(
-                    state.ratingValue
-                ) + " / 10";
+        int width = layout.sidebarWidth();
 
         titleFont.drawCentered(
             scene,
-            value.c_str(),
-            r.x,
-            r.y + 165,
-            r.width,
-            theme.highlight,
-            theme.sidebar
-        );
-
-        for (int i = 1; i <= 10; i++) {
-
-            Renderer::Rectangle item = {
-                r.x + 55 + (i - 1) * 100,
-                r.y + 210,
-                85,
-                85
-            };
-
-            std::string number =
-                std::to_string(i);
-
-            HomeV1::drawButton(
-                scene,
-                item,
-                number.c_str(),
-                state.ratingValue == i,
-                theme
-            );
-        }
-
-        smallFont.drawCentered(
-            scene,
-            "Стрелки: изменить | X: сохранить",
-            r.x,
-            r.y + 380,
-            r.width,
-            theme.secondary,
+            layout.collapsed ? "PS4" : "PS4 Library",
+            0, 65, width,
+            theme.text,
             theme.sidebar
         );
 
         smallFont.drawCentered(
             scene,
-            "Square: убрать оценку | O: отменить",
-            r.x,
-            r.y + 425,
-            r.width,
+            "1.0",
+            0, 105, width,
             theme.muted,
             theme.sidebar
         );
-    }
 
-    inline void drawPlaytime(
-        Scene2D& scene,
-        const State& state,
-        const Design::Theme& theme
-    ) {
+        const char* symbols[] = {
 
-        Renderer::Rectangle r = {
-            460, 290, 1000, 500
+            "H",
+            "C",
+            "L",
+            "F",
+            "R",
+            "P",
+            "S"
         };
 
-        drawModal(
+        for (int i = 0;
+             i < Navigation::PageCount;
+             i++) {
+
+            auto r =
+                layout.navigationItem(i);
+
+            bool active =
+                app.navigation.activePage == i;
+
+            Color bg = active
+                ? theme.accent
+                : theme.sidebar;
+
+            rectangle(scene, r, bg);
+
+            if (active) {
+
+                rectangle(
+                    scene,
+                    {r.x, r.y, 4, r.height},
+                    theme.highlight
+                );
+            }
+
+            if (layout.collapsed) {
+
+                regularFont.drawCentered(
+                    scene,
+                    symbols[i],
+                    r.x,
+                    r.y + 45,
+                    r.width,
+                    theme.text,
+                    bg
+                );
+
+            } else {
+
+                smallFont.draw(
+                    scene,
+                    Navigation::pageName(i),
+                    r.x + 22,
+                    r.y + 45,
+                    active
+                        ? theme.text
+                        : theme.secondary,
+                    bg,
+                    r.width - 44
+                );
+            }
+        }
+
+        ProfileV1::drawAvatar(
             scene,
-            r,
-            "Игровое время",
+            layout.avatar(),
+            library.profile.avatar,
             theme
         );
 
-        std::string value =
-            formatTime(state.playtimeValue);
+        if (!layout.collapsed) {
+
+            auto r = layout.profileText();
+
+            std::string level =
+                "LVL " +
+                std::to_string(
+                    app.currentLevel
+                );
+
+            smallFont.draw(
+                scene,
+                library.profile.name.c_str(),
+                r.x,
+                r.y + 25,
+                theme.text,
+                theme.sidebar,
+                r.width
+            );
+
+            smallFont.draw(
+                scene,
+                level.c_str(),
+                r.x,
+                r.y + 55,
+                theme.highlight,
+                theme.sidebar,
+                r.width
+            );
+        }
+    }
+
+    inline void drawFooter(
+        Scene2D& scene,
+        const AppV1::State& app,
+        const char* controls
+    ) {
+
+        const auto& theme =
+            app.design.colors();
+
+        auto r = app.layout.footer();
+
+        rectangle(
+            scene,
+            r,
+            theme.sidebar
+        );
+
+        smallFont.drawCentered(
+            scene,
+            controls,
+            r.x,
+            r.y + 50,
+            r.width,
+            theme.secondary,
+            theme.sidebar
+        );
+    }
+
+    inline void drawError(
+        Scene2D& scene,
+        const AppV1::State& app
+    ) {
+
+        const auto& theme =
+            app.design.colors();
+
+        Renderer::Rectangle r = {
+            560, 370, 800, 340
+        };
+
+        rectangle(
+            scene,
+            Design::expand(r, 3),
+            theme.border
+        );
+
+        rectangle(scene, r, theme.card);
 
         titleFont.drawCentered(
             scene,
-            value.c_str(),
+            "Ошибка приложения",
             r.x,
-            r.y + 195,
-            r.width,
-            theme.highlight,
-            theme.sidebar
-        );
-
-        smallFont.drawCentered(
-            scene,
-            "Влево / вправо: 15 минут",
-            r.x,
-            r.y + 280,
+            r.y + 80,
             r.width,
             theme.text,
-            theme.sidebar
+            theme.card
         );
 
         smallFont.drawCentered(
             scene,
-            "Вверх / вниз: 1 час",
-            r.x,
-            r.y + 325,
-            r.width,
-            theme.text,
-            theme.sidebar
-        );
-
-        smallFont.drawCentered(
-            scene,
-            "X: сохранить | O: отменить",
-            r.x,
-            r.y + 420,
-            r.width,
+            app.error.c_str(),
+            r.x + 20,
+            r.y + 170,
+            r.width - 40,
             theme.secondary,
-            theme.sidebar
-        );
-    }
-
-    inline void drawCollections(
-        Scene2D& scene,
-        const State& state,
-        const PlayerData::Store& player,
-        const Design::Theme& theme
-    ) {
-
-        Renderer::Rectangle r = {
-            410, 140, 1100, 800
-        };
-
-        drawModal(
-            scene,
-            r,
-            "Коллекции игры",
-            theme
-        );
-
-        if (player.collections.empty()) {
-
-            regularFont.drawCentered(
-                scene,
-                "Пока нет коллекций",
-                r.x,
-                r.y + 280,
-                r.width,
-                theme.text,
-                theme.sidebar
-            );
-
-            smallFont.drawCentered(
-                scene,
-                "Создай коллекцию в главном меню",
-                r.x,
-                r.y + 335,
-                r.width,
-                theme.muted,
-                theme.sidebar
-            );
-        }
-
-        for (int i = 0; i < 7; i++) {
-
-            int index =
-                state.collectionScroll + i;
-
-            if (index >= static_cast<int>(
-                player.collections.size()
-            ))
-                break;
-
-            const auto& c =
-                player.collections[index];
-
-            bool included =
-                std::find(
-                    c.games.begin(),
-                    c.games.end(),
-                    state.gameId
-                ) != c.games.end();
-
-            std::string label =
-                std::string(
-                    included ? "[X] " : "[ ] "
-                ) + c.name;
-
-            HomeV1::drawButton(
-                scene,
-                {
-                    r.x + 30,
-                    r.y + 110 + i * 78,
-                    r.width - 60,
-                    65
-                },
-                label.c_str(),
-                index == state.collectionSelected,
-                theme
-            );
-        }
-
-        smallFont.drawCentered(
-            scene,
-            "X: добавить / убрать | O: назад",
-            r.x,
-            r.y + 750,
-            r.width,
-            theme.secondary,
-            theme.sidebar
+            theme.card
         );
     }
 
     inline void draw(
         Scene2D& scene,
-        const State& state,
-        const Catalog::Game& game,
-        const Lib::Entry& entry,
-        const PlayerData::Store& player,
-        const Design::State& design
+        const AppV1::State& app,
+        const Catalog::Database& database,
+        const Lib::Store& library,
+        const Recommendations::Statistics& stats
     ) {
 
-        const auto& theme = design.colors();
+        const auto& theme =
+            app.design.colors();
 
-        auto info = player.get(game.id);
-
-        // Artwork.
-
-        Renderer::Rectangle artwork = {
-            1080, 40, 800, 450
-        };
-
-        rectangle(scene, artwork, theme.card);
-
-        imageCache.draw(
-            scene,
-            assetRoot + game.image,
-            artwork
+        scene.FrameBufferFill(
+            theme.background
         );
 
-        // Cover.
+        if (!app.ready) {
 
-        HomeV1::drawCover(
-            scene,
-            {40, 40, 300, 450},
-            &game,
-            false,
-            theme,
-            1.0f
-        );
+            drawError(scene, app);
 
-        // Title.
-
-        auto titleLines = GamePage::wrapText(
-            titleFont,
-            game.name,
-            660
-        );
-
-        for (size_t i = 0;
-             i < titleLines.size() && i < 2;
-             i++) {
-
-            titleFont.draw(
-                scene,
-                titleLines[i].c_str(),
-                380,
-                95 + static_cast<int>(i) * 55,
-                theme.text,
-                theme.background,
-                660
-            );
+            return;
         }
 
-        char meta[96];
+        if (app.game.open) {
 
-        std::snprintf(
-            meta,
-            sizeof(meta),
-            "%d | RAWG: %.1f / 5",
-            game.year,
-            static_cast<double>(game.rating)
-        );
+            const auto* game =
+                app.index.find(
+                    app.game.gameId
+                );
 
-        smallFont.draw(
-            scene,
-            meta,
-            380, 205,
-            theme.highlight,
-            theme.background,
-            660
-        );
+            if (game) {
 
-        std::string genres;
+                GameScreenV1::draw(
+                    scene,
+                    app.game,
+                    *game,
+                    library.get(game->id),
+                    app.player,
+                    app.design
+                );
 
-        for (const auto& genre : game.genres) {
-
-            if (!genres.empty())
-                genres += ", ";
-
-            genres += genre;
+                return;
+            }
         }
 
-        smallFont.draw(
+        drawSidebar(
             scene,
-            genres.c_str(),
-            380, 245,
-            theme.secondary,
-            theme.background,
-            660
+            app,
+            library,
+            stats
         );
 
-        std::string actions[ActionCount] = {
+        switch (app.navigation.activePage) {
 
-            GamePage::statusLabel(
-                entry.status
-            ),
+            case Navigation::Home:
 
-            entry.favorite
-                ? "В избранном"
-                : "В избранное",
+                HomeV1::draw(
+                    scene,
+                    app.home,
+                    app.layout,
+                    app.design
+                );
 
-            entry.rating > 0
-                ? "Оценка: " +
-                    std::to_string(entry.rating) +
-                    "/10"
-                : "Оценить игру",
+                drawFooter(
+                    scene,
+                    app,
+                    "X: выбрать | L1/R1: разделы | L3: меню"
+                );
 
-            formatTime(info.minutes),
-
-            "Коллекции: " +
-                std::to_string(
-                    collectionCount(
-                        player, game.id
-                    )
-                ),
-
-            entry.notes.empty()
-                ? "Добавить заметку"
-                : "Изменить заметку"
-        };
-
-        for (int i = 0;
-             i < ActionCount;
-             i++) {
-
-            int column = i % 2;
-            int row = i / 2;
-
-            HomeV1::drawButton(
-                scene,
-                {
-                    380 + column * 340,
-                    280 + row * 72,
-                    320,
-                    58
-                },
-                actions[i].c_str(),
-                state.selected == i,
-                theme
-            );
-        }
-
-        // Description and notes.
-
-        rectangle(
-            scene,
-            {40, 530, 1200, 440},
-            theme.card
-        );
-
-        regularFont.draw(
-            scene,
-            state.showNotes
-                ? "Личные заметки"
-                : "Об игре",
-            70, 580,
-            theme.text,
-            theme.card,
-            1120
-        );
-
-        const auto& lines =
-            state.showNotes
-                ? state.notes
-                : state.description;
-
-        int offset =
-            state.showNotes
-                ? state.noteScroll
-                : state.descScroll;
-
-        if (lines.empty()) {
-
-            smallFont.draw(
-                scene,
-                state.showNotes
-                    ? "Заметок пока нет"
-                    : "Описание отсутствует",
-                70, 650,
-                theme.muted,
-                theme.card,
-                1120
-            );
-        }
-
-        for (int i = 0;
-             i < DESCRIPTION_LINES;
-             i++) {
-
-            int index = offset + i;
-
-            if (index < 0 ||
-                index >= static_cast<int>(
-                    lines.size()
-                ))
                 break;
 
-            smallFont.draw(
-                scene,
-                lines[index].c_str(),
-                70,
-                640 + i * 45,
-                theme.text,
-                theme.card,
-                1120
-            );
-        }
+            case Navigation::Catalog:
 
-        smallFont.draw(
-            scene,
-            "L1/R1: прокрутка | Triangle: заметки",
-            70, 940,
-            theme.muted,
-            theme.card,
-            1120
-        );
+                drawFooter(
+                    scene,
+                    app,
+                    "X: открыть | Triangle: поиск | Square: фильтры"
+                );
 
-        // Personal statistics.
+                CatalogScreenV1::draw(
+                    scene,
+                    app.catalog,
+                    app.catalogScreen,
+                    app.layout,
+                    app.design,
+                    database.count()
+                );
 
-        rectangle(
-            scene,
-            {1270, 530, 610, 440},
-            theme.card
-        );
+                break;
 
-        regularFont.draw(
-            scene,
-            "Моя активность",
-            1300, 580,
-            theme.text,
-            theme.card,
-            550
-        );
+            case Navigation::Library:
 
-        std::string stats[] = {
+                LibraryV1::draw(
+                    scene,
+                    app.library,
+                    library,
+                    app.player,
+                    app.layout,
+                    app.design
+                );
 
-            "Игровое время",
+                break;
 
-            formatTime(info.minutes),
+            case Navigation::Collections:
 
-            "Просмотров: " +
-                std::to_string(info.views),
+                CollectionsV1::draw(
+                    scene,
+                    app.collections,
+                    app.player,
+                    database,
+                    app.layout,
+                    app.design
+                );
 
-            "Моя оценка: " +
-                (
-                    entry.rating > 0
-                    ? std::to_string(entry.rating)
-                        + "/10"
-                    : std::string("Нет")
-                ),
+                break;
 
-            "Статус: " +
-                std::string(
-                    GamePage::statusLabel(
-                        entry.status
-                    )
-                )
-        };
+            case Navigation::History:
 
-        for (int i = 0; i < 5; i++) {
+                HistoryV1::draw(
+                    scene,
+                    app.history,
+                    database,
+                    app.layout,
+                    app.design
+                );
 
-            smallFont.draw(
-                scene,
-                stats[i].c_str(),
-                1300,
-                640 + i * 58,
-                i == 1
-                    ? theme.highlight
-                    : theme.secondary,
-                theme.card,
-                550
-            );
-        }
+                break;
 
-        // Footer.
+            case Navigation::Profile:
 
-        rectangle(
-            scene,
-            {0, 1000, 1920, 80},
-            theme.sidebar
-        );
+                ProfileV1::drawHeader(
+                    scene,
+                    app.profile,
+                    app.layout,
+                    theme
+                );
 
-        smallFont.drawCentered(
-            scene,
-            "X: выбрать | O: назад | Стрелки: навигация",
-            0, 1050, 1920,
-            theme.text,
-            theme.sidebar
-        );
+                if (
+                    app.profile.section ==
+                    ProfileV1::Overview
+                ) {
 
-        // Modal windows.
+                    ProfileV1::drawOverview(
+                        scene,
+                        app.profile,
+                        library,
+                        app.player,
+                        stats,
+                        app.layout,
+                        app.design,
+                        app.currentXP,
+                        app.currentLevel
+                    );
 
-        if (state.ratingOpen) {
+                    drawFooter(
+                        scene,
+                        app,
+                        "X: выбрать | Triangle: достижения"
+                    );
 
-            drawRating(
-                scene, state, theme
-            );
+                    if (app.profile.avatarOpen) {
 
-        } else if (state.playtimeOpen) {
+                        ProfileV1::drawAvatarMenu(
+                            scene,
+                            app.profile,
+                            theme
+                        );
+                    }
 
-            drawPlaytime(
-                scene, state, theme
-            );
+                } else {
 
-        } else if (state.collectionsOpen) {
+                    TrophiesV1::draw(
+                        scene,
+                        app.trophies,
+                        stats,
+                        app.player,
+                        app.layout,
+                        app.design
+                    );
+                }
 
-            drawCollections(
-                scene,
-                state,
-                player,
-                theme
-            );
+                break;
+
+            case Navigation::Settings:
+
+                SettingsV1::draw(
+                    scene,
+                    app.settings,
+                    library,
+                    app.layout,
+                    app.design
+                );
+
+                break;
         }
     }
 }
