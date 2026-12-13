@@ -1,3 +1,4 @@
+
 #include <cstdio>
 #include <cstdint>
 #include <string>
@@ -41,7 +42,6 @@ int catalogScroll = 0;
 
 std::string assetRoot = "/app0/";
 
-// User data always lives in /data (the app folder is read-only).
 const char* LIBRARY_DIR = "/data/gamelist";
 const char* LIBRARY_PATH = "/data/gamelist/library.json";
 
@@ -66,25 +66,25 @@ const char* tabs[] = {
     "Профиль"
 };
 
+// Объявление до подключения файлов интерфейса.
+static void logStep(const char* msg);
+
 #include "views_main.hpp"
 #include "views_page.hpp"
 
 void changeTab(int direction) {
 
     if (activeTab == 1) {
-
         catalogSelected = selected;
         catalogScroll = scrollRow;
     }
 
-    activeTab =
-        (activeTab + direction + 4) % 4;
+    activeTab = (activeTab + direction + 4) % 4;
 
     selected = 0;
     scrollRow = 0;
 
     if (activeTab == 1) {
-
         selected = catalogSelected;
         scrollRow = catalogScroll;
     }
@@ -92,25 +92,17 @@ void changeTab(int direction) {
 
 void updateCatalogScroll() {
 
-    int count =
-        static_cast<int>(
-            database.visibleCount()
-        );
+    int count = static_cast<int>(database.visibleCount());
 
     if (count <= 0) {
-
         selected = 0;
         scrollRow = 0;
         return;
     }
 
-    selected = std::max(
-        0,
-        std::min(selected, count - 1)
-    );
+    selected = std::max(0, std::min(selected, count - 1));
 
     int columns = layout.columns();
-
     int row = selected / columns;
 
     if (row < scrollRow)
@@ -119,15 +111,11 @@ void updateCatalogScroll() {
     if (row >= scrollRow + 2)
         scrollRow = row - 1;
 
-    int totalRows =
-        (count + columns - 1) / columns;
+    int totalRows = (count + columns - 1) / columns;
 
     scrollRow = std::max(
         0,
-        std::min(
-            scrollRow,
-            std::max(0, totalRows - 2)
-        )
+        std::min(scrollRow, std::max(0, totalRows - 2))
     );
 }
 
@@ -161,7 +149,6 @@ void closeGamePage() {
 }
 
 void saveLibrary() {
-
     saveFailed = !libraryStore.save();
 }
 
@@ -172,7 +159,6 @@ void removeEmptyEntry(int id) {
     if (it != libraryStore.entries.end() &&
         it->second.status == 0 &&
         !it->second.favorite) {
-
         libraryStore.entries.erase(it);
     }
 }
@@ -180,13 +166,9 @@ void removeEmptyEntry(int id) {
 void cycleStatus(int id) {
 
     Lib::Entry entry = libraryStore.get(id);
-
     int next = GamePage::nextStatus(entry.status);
 
-    libraryStore.setStatus(
-        id,
-        static_cast<Lib::Status>(next)
-    );
+    libraryStore.setStatus(id, static_cast<Lib::Status>(next));
 
     removeEmptyEntry(id);
     saveLibrary();
@@ -200,7 +182,7 @@ void toggleFavorite(int id) {
     saveLibrary();
 }
 
-// Writes progress lines to /data/ps4lib_boot.log so we can see where it stops.
+// Запись диагностических сообщений.
 static void logStep(const char* msg) {
 
     FILE* f = std::fopen("/data/ps4lib_boot.log", "a");
@@ -208,7 +190,13 @@ static void logStep(const char* msg) {
     if (!f)
         return;
 
-    std::fprintf(f, "[%ld] %s\n", static_cast<long>(std::time(nullptr)), msg);
+    std::fprintf(
+        f,
+        "[%ld] %s\n",
+        static_cast<long>(std::time(nullptr)),
+        msg
+    );
+
     std::fclose(f);
 }
 
@@ -227,11 +215,7 @@ int main() {
 
     Scene2D scene(1920, 1080, 4);
 
-    if (!scene.Init(
-        64 * 1024 * 1024,
-        2
-    )) {
-
+    if (!scene.Init(64 * 1024 * 1024, 2)) {
         printf("Graphics init failed\n");
         logStep("FAIL graphics init");
         return 1;
@@ -268,57 +252,47 @@ int main() {
 
     logStep("fonts ok");
 
-    if (database.load(
-        "/data/gamelist/games.json"
-    )) {
-
+    if (database.load("/data/gamelist/games.json")) {
         assetRoot = "/data/gamelist/";
-
     } else {
-
-        database.load(
-            "/app0/games.json"
-        );
-
+        database.load("/app0/games.json");
         assetRoot = "/app0/";
     }
 
-    printf(
-        "Loaded games: %zu\n",
-        database.count()
-    );
+    printf("Loaded games: %zu\n", database.count());
 
     {
         char msg[160];
-        std::snprintf(msg, sizeof(msg), "catalog games=%zu root=%s", database.count(), assetRoot.c_str());
+
+        std::snprintf(
+            msg,
+            sizeof(msg),
+            "catalog games=%zu root=%s",
+            database.count(),
+            assetRoot.c_str()
+        );
+
         logStep(msg);
     }
 
     if (!libraryStore.load(LIBRARY_PATH)) {
-
-        printf(
-            "Library load failed: %s\n",
-            libraryStore.errorMsg.c_str()
-        );
+        printf("Library load failed: %s\n",
+            libraryStore.errorMsg.c_str());
     }
 
-    printf(
-        "Library entries: %zu\n",
-        libraryStore.entries.size()
-    );
+    printf("Library entries: %zu\n",
+        libraryStore.entries.size());
 
     logStep("library ok");
 
     int userId = 0;
 
     sceUserServiceInitialize(nullptr);
-
     sceUserServiceGetInitialUser(&userId);
 
     Controller controller;
 
     if (!controller.Init(userId)) {
-
         printf("Controller init failed\n");
         logStep("FAIL controller init");
         return 1;
@@ -327,8 +301,6 @@ int main() {
     logStep("controller ok, entering loop");
 
     int frame = 0;
-
-    // Redraw only when something changed. Two frame buffers, so two draws.
     int dirty = 2;
 
     while (true) {
@@ -338,18 +310,18 @@ int main() {
         int oldTab = activeTab;
         int oldSelected = selected;
         int oldScroll = scrollRow;
+
         bool oldCollapsed = layout.collapsed;
         bool oldPage = page.open;
         bool changed = false;
 
         if (page.open) {
 
-            const Catalog::Game* game = database.findById(page.gameId);
+            const Catalog::Game* game =
+                database.findById(page.gameId);
 
             if (!game || input.pressed(Input::B_O)) {
-
                 closeGamePage();
-
             } else {
 
                 if (input.pressed(Input::B_LEFT)) {
@@ -390,10 +362,7 @@ int main() {
                 layout.toggleSidebar();
 
                 if (activeTab == 1) {
-
-                    scrollRow =
-                        selected / layout.columns();
-
+                    scrollRow = selected / layout.columns();
                     updateCatalogScroll();
                 }
             }
@@ -437,31 +406,23 @@ int main() {
 
                     if (selected >= 10)
                         selected -= 8;
-
                     else if (selected >= 2)
-                        selected =
-                            selected < 6 ? 0 : 1;
+                        selected = selected < 6 ? 0 : 1;
                 }
 
                 if (input.repeat(Input::B_DOWN)) {
 
                     if (selected < 2)
-                        selected =
-                            selected == 0 ? 2 : 6;
-
+                        selected = selected == 0 ? 2 : 6;
                     else if (selected < 10)
                         selected += 8;
                 }
 
-                selected = std::max(
-                    0,
-                    std::min(selected, 17)
-                );
+                selected = std::max(0, std::min(selected, 17));
 
                 if (input.pressed(Input::B_X) && selected >= 2) {
 
                     const auto& games = database.all();
-
                     size_t index = static_cast<size_t>(selected - 2);
 
                     if (index < games.size())
@@ -476,10 +437,7 @@ int main() {
                 if (input.repeat(Input::B_RIGHT))
                     selected++;
 
-                selected = std::max(
-                    0,
-                    std::min(selected, 5)
-                );
+                selected = std::max(0, std::min(selected, 5));
             }
         }
 
@@ -488,8 +446,9 @@ int main() {
             oldSelected != selected ||
             oldScroll != scrollRow ||
             oldCollapsed != layout.collapsed ||
-            oldPage != page.open)
+            oldPage != page.open) {
             dirty = 2;
+        }
 
         if (dirty > 0) {
 
