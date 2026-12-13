@@ -225,7 +225,9 @@ namespace ProfileV1 {
         const PlayerData::Store& player,
         const Recommendations::Statistics& stats,
         const Navigation::Layout& layout,
-        const Design::State& design
+        const Design::State& design,
+        int xp,
+        int level
     ) {
 
         const auto& theme = design.colors();
@@ -233,13 +235,7 @@ namespace ProfileV1 {
         int x = layout.contentX();
         int w = layout.contentWidth();
 
-        int xp = player.calculateXP(
-            library,
-            stats.unlockedCount()
-        );
-
-        int level = player.level(xp);
-        int progress = player.levelProgress(xp);
+        int progress = xp % 500;
 
         rectangle(
             scene,
@@ -459,16 +455,4 @@ namespace ProfileV1 {
             scene,
             {x, 120, bw, 60},
             "Обзор",
-            state.section == Overview,
-            theme
-        );
-
-        HomeV1::drawButton(
-            scene,
-            {x + bw + 20, 120, bw, 60},
-            "Достижения",
-            state.section == Trophies,
-            theme
-        );
-    }
-}
+            state.section == 
