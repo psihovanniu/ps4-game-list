@@ -421,4 +421,13 @@ struct Store {
         return writeAtomic(path + ".bak", encode());
     }
 
-    bool 
+    bool save() {
+
+        if (!writable || path.empty())
+            return false;
+
+        return writeAtomic(path, encode());
+    }
+};
+
+}
