@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include "app_v1.hpp"
@@ -117,15 +116,10 @@ namespace AppScreenV1 {
 
             auto r = layout.profileText();
 
-            int xp = app.player.calculateXP(
-                library,
-                stats.unlockedCount()
-            );
-
             std::string level =
                 "LVL " +
                 std::to_string(
-                    app.player.level(xp)
+                    app.currentLevel
                 );
 
             smallFont.draw(
@@ -369,7 +363,9 @@ namespace AppScreenV1 {
                         app.player,
                         stats,
                         app.layout,
-                        app.design
+                        app.design,
+                        app.currentXP,
+                        app.currentLevel
                     );
 
                     drawFooter(
@@ -397,21 +393,3 @@ namespace AppScreenV1 {
                         app.layout,
                         app.design
                     );
-                }
-
-                break;
-
-            case Navigation::Settings:
-
-                SettingsV1::draw(
-                    scene,
-                    app.settings,
-                    library,
-                    app.layout,
-                    app.design
-                );
-
-                break;
-        }
-    }
-}
