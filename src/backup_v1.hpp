@@ -43,6 +43,7 @@ namespace BackupV1 {
         int games = 0;
         int collections = 0;
         int achievements = 0;
+        int xp = 0;
     };
 
     class Store {
@@ -100,6 +101,39 @@ namespace BackupV1 {
             return true;
         }
 
+        static bool validProgression(
+            const Json& data
+        ) {
+
+            if (!data.is_object())
+                return false;
+
+            if (data.value("version", 0) != 1)
+                return false;
+
+            if (!data.contains("xp") ||
+                !data["xp"].is_number_integer())
+                return false;
+
+            int xp = data["xp"].get<int>();
+
+            if (xp < 0 || xp > 100000000)
+                return false;
+
+            if (!data.contains("rewarded") ||
+                !data["rewarded"].is_array())
+                return false;
+
+            for (const auto& item :
+                 data["rewarded"]) {
+
+                if (!item.is_string())
+                    return false;
+            }
+
+            return true;
+        }
+
         static bool validate(
             const Json& data
         ) {
@@ -126,9 +160,20 @@ namespace BackupV1 {
                 ))
                     return false;
 
-                return validAchievements(
+                if (!validAchievements(
                     data.at("achievements")
-                );
+                ))
+                    return false;
+
+                if (data.contains("progression")) {
+
+                    if (!validProgression(
+                        data.at("progression")
+                    ))
+                        return false;
+                }
+
+                return true;
 
             } catch (...) {
 
@@ -201,6 +246,26 @@ namespace BackupV1 {
                         return false;
                 }
 
+                Json progression = {
+
+                    {"version", 1},
+                    {"xp", 0},
+                    {"rewarded", Json::array()}
+                };
+
+                path = ROOT + "progression.json";
+
+                if (Lib::Store::readFile(
+                    path, text
+                )) {
+
+                    auto parsed =
+                        Json::parse(text);
+
+                    if (validProgression(parsed))
+                        progression = parsed;
+                }
+
                 result = {
 
                     {"format", "PS4LibraryBackup"},
@@ -224,6 +289,11 @@ namespace BackupV1 {
                     {
                         "achievements",
                         achievements
+                    },
+
+                    {
+                        "progression",
+                        progression
                     }
                 };
 
@@ -359,6 +429,13 @@ namespace BackupV1 {
                             data["achievements"]
                                 ["unlocked"].size()
                         );
+
+                    if (data.contains("progression")) {
+
+                        slot.xp =
+                            data["progression"]
+                                .value("xp", 0);
+                    }
                 }
 
                 result.push_back(slot);
