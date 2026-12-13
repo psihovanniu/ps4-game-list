@@ -1,0 +1,311 @@
+name: Prepare PS4 Covers 1.0
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ps4-covers-v1
+  cancel-in-progress: false
+
+jobs:
+  covers:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install Pillow fetchart
+          sudo apt-get install -y fonts-dejavu-core
+
+      - name: Restore expanded catalog
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+            new_game_ids.json
+            genre_report.json
+          key: ps4-v1-catalog-ready-${{ github.run_id }}
+          restore-keys: |
+            ps4-v1-catalog-ready-
+          fail-on-cache-miss: true
+
+      - name: Restore original V2 covers
+        uses: actions/cache/restore@v4
+        with:
+          path: styled_covers/
+          key: ps4-covers-styled-v061-v2-${{ github.run_id }}
+          restore-keys: |
+            ps4-covers-styled-v061-v2-
+          fail-on-cache-miss: true
+
+      - name: Restore new cover progress
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            covers/
+            ~/.cache/fetchart
+          key: ps4-v1-raw-covers-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ps4-v1-raw-covers-
+
+      - name: Initialize cover database
+        run: |
+          if [ ! -d "$HOME/.cache/fetchart" ]; then
+            fetchart --update
+          fi
+
+      - name: Prepare new games list
+        run: |
+          python - <<'PY'
+          import json
+          import shutil
+          from pathlib import Path
+
+          path = Path("games.json")
+
+          shutil.copy2(
+              path,
+              "games_full.json"
+          )
+
+          data = json.loads(
+              path.read_text(encoding="utf-8")
+          )
+
+          games = data["games"] if isinstance(data, dict) else data
+
+          old_ids = {
+              int(p.stem)
+              for p in Path("styled_covers").glob("*.jpg")
+          }
+
+          assert len(old_ids) >= 2000
+
+          ids = {
+              int(g["id"])
+              for g in games
+          }
+
+          assert old_ids.issubset(ids)
+
+          new_games = [
+              g for g in games
+              if int(g["id"]) not in old_ids
+          ]
+
+          path.write_text(
+              json.dumps(
+                  new_games,
+                  ensure_ascii=False,
+                  indent=2
+              ),
+              encoding="utf-8"
+          )
+
+          print("Total:", len(games))
+          print("Preserved V2:", len(old_ids))
+          print("New covers needed:", len(new_games))
+          PY
+
+      - name: Download new covers
+        env:
+          COVERS_LIMIT: "7000"
+          PYTHONUNBUFFERED: "1"
+        timeout-minutes: 100
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("scripts/fetch_covers.py")
+
+          code = path.read_text(
+              encoding="utf-8"
+          )
+
+          code = code.replace(
+              "WORKERS = 6",
+              "WORKERS = 12"
+          )
+
+          code = code.replace(
+              "RETRIES = 2",
+              "RETRIES = 1"
+          )
+
+          code = code.replace(
+              "TIMEOUT = 45",
+              "TIMEOUT = 25"
+          )
+
+          compile(code, str(path), "exec")
+
+          path.write_text(
+              code,
+              encoding="utf-8"
+          )
+          PY
+
+          python -u scripts/fetch_covers.py
+
+      - name: Restore complete catalog
+        if: always()
+        run: |
+          test -s games_full.json
+          cp games_full.json games.json
+
+      - name: Save downloaded covers
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            covers/
+            ~/.cache/fetchart
+          key: ps4-v1-raw-covers-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Style all covers
+        run: |
+          python -m py_compile scripts/covers_v1.py
+          python -u scripts/covers_v1.py
+
+      - name: Create cover preview
+        run: |
+          python - <<'PY'
+          import json
+          import random
+
+          from pathlib import Path
+          from PIL import Image, ImageDraw, ImageFont
+
+          report = json.loads(
+              Path("covers_v1_report.json").read_text(
+                  encoding="utf-8"
+              )
+          )
+
+          assert report["total"] == report["unique"]
+
+          random.seed(42)
+
+          sample = []
+
+          sources = [
+              "v2_preserved",
+              "v2_trimmed",
+              "new_ps4",
+              "new_styled",
+              "new_artwork",
+              "title_only",
+              "duplicate_repaired"
+          ]
+
+          for source in sources:
+
+              games = [
+                  g for g in report["covers"]
+                  if g["source"] == source
+              ]
+
+              sample.extend(
+                  random.sample(
+                      games,
+                      min(6, len(games))
+                  )
+              )
+
+          rows = (len(sample) + 5) // 6
+
+          preview = Image.new(
+              "RGB",
+              (1260, 100 + rows * 310),
+              (12, 12, 18)
+          )
+
+          draw = ImageDraw.Draw(preview)
+
+          font = ImageFont.truetype(
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+              26
+          )
+
+          small = ImageFont.truetype(
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+              13
+          )
+
+          draw.text(
+              (30, 20),
+              "PS4 Library 1.0 - Covers",
+              font=font,
+              fill="white"
+          )
+
+          for i, game in enumerate(sample):
+
+              path = Path(
+                  f"covers_v1/{game['id']}.jpg"
+              )
+
+              x = 30 + (i % 6) * 205
+              y = 80 + (i // 6) * 310
+
+              with Image.open(path) as image:
+
+                  image = image.resize(
+                      (180, 270),
+                      Image.Resampling.LANCZOS
+                  )
+
+                  preview.paste(
+                      image,
+                      (x, y)
+                  )
+
+              draw.text(
+                  (x, y + 278),
+                  game["source"],
+                  font=small,
+                  fill="white"
+              )
+
+          preview.save(
+              "cover_preview_v1.jpg",
+              quality=95
+          )
+
+          print("Verified:", report["total"])
+          print("Unique:", report["unique"])
+          print("Preview ready")
+          PY
+
+      - name: Save final covers
+        uses: actions/cache/save@v4
+        with:
+          path: covers_v1/
+          key: ps4-v1-covers-ready-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Upload preview and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Covers-1.0-Preview
+          path: |
+            cover_preview_v1.jpg
+            covers_v1_report.json
+            failed_covers.json
+          if-no-files-found: warn
+          retention-days: 14
+          
