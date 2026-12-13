@@ -29,6 +29,9 @@ jobs:
 
           python3 -m pip install pillow
 
+      - name: Finalize v0.6
+        run: python3 scripts/finalize_v06.py
+
       - name: Download OpenOrbis
         run: |
           curl -fL --retry 3 \
