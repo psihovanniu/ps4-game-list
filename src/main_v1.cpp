@@ -179,6 +179,9 @@ static void refreshProgress(
 
         logStep("FAIL progression update");
     }
+
+    runtime.app.currentXP = runtime.progression.xp;
+    runtime.app.currentLevel = runtime.progression.level();
 }
 
 static void showErrors() {
