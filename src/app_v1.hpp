@@ -57,6 +57,9 @@ namespace AppV1 {
         bool ready = false;
         bool playerReady = false;
 
+        int currentXP = 0;
+        int currentLevel = 1;
+
         std::string error;
 
         void refreshHome(
