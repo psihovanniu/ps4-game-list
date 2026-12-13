@@ -455,4 +455,16 @@ namespace ProfileV1 {
             scene,
             {x, 120, bw, 60},
             "Обзор",
-            state.section == 
+            state.section == Overview,
+            theme
+        );
+
+        HomeV1::drawButton(
+            scene,
+            {x + bw + 20, 120, bw, 60},
+            "Достижения",
+            state.section == Trophies,
+            theme
+        );
+    }
+}
