@@ -1,0 +1,375 @@
+#pragma once
+
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <unordered_set>
+
+#include "app_v1.hpp"
+#include "achievements.hpp"
+#include "notifications.hpp"
+
+namespace ProgressionV1 {
+
+    inline int trophyXP(
+        const Recommendations::Achievement& trophy
+    ) {
+
+        switch (AchievementList::rarity(trophy)) {
+
+            case AchievementList::Bronze:
+                return 50;
+
+            case AchievementList::Silver:
+                return 100;
+
+            case AchievementList::Gold:
+                return 250;
+
+            case AchievementList::Platinum:
+                return 1000;
+
+            default:
+                return 50;
+        }
+    }
+
+    struct State {
+
+        int xp = 0;
+
+        bool initialized = false;
+
+        std::unordered_set<std::string> rewarded;
+
+        std::string path =
+            "/data/gamelist/progression.json";
+
+        int level() const {
+
+            return 1 + xp / 500;
+        }
+
+        int progress() const {
+
+            return xp % 500;
+        }
+
+        std::string encode() const {
+
+            Lib::Json data;
+
+            data["version"] = 1;
+            data["xp"] = xp;
+
+            std::vector<std::string> keys(
+                rewarded.begin(),
+                rewarded.end()
+            );
+
+            std::sort(
+                keys.begin(),
+                keys.end()
+            );
+
+            data["rewarded"] = keys;
+
+            return data.dump(2);
+        }
+
+        bool save() const {
+
+            if (!initialized)
+                return false;
+
+            return Lib::Store::writeAtomic(
+                path,
+                encode()
+            );
+        }
+
+        bool load() {
+
+            initialized = false;
+
+            std::string text;
+
+            if (!Lib::Store::readFile(
+                path, text
+            )) {
+
+                errno = 0;
+
+                if (access(
+                    path.c_str(), F_OK
+                ) != 0 && errno == ENOENT) {
+
+                    xp = 0;
+                    rewarded.clear();
+
+                    initialized = true;
+
+                    return true;
+                }
+
+                return false;
+            }
+
+            try {
+
+                auto data =
+                    Lib::Json::parse(text);
+
+                if (data.value(
+                    "version", 0
+                ) != 1)
+                    return false;
+
+                int loadedXP =
+                    data.at("xp").get<int>();
+
+                if (loadedXP < 0 ||
+                    loadedXP > 100000000)
+                    return false;
+
+                const auto& keys =
+                    data.at("rewarded");
+
+                if (!keys.is_array())
+                    return false;
+
+                std::unordered_set<
+                    std::string
+                > loaded;
+
+                for (const auto& key : keys) {
+
+                    if (!key.is_string())
+                        return false;
+
+                    loaded.insert(
+                        key.get<std::string>()
+                    );
+                }
+
+                rewarded.swap(loaded);
+
+                xp = loadedXP;
+
+                initialized = true;
+
+                return true;
+
+            } catch (...) {
+
+                return false;
+            }
+        }
+
+        bool reward(
+            const std::string& key,
+            int amount
+        ) {
+
+            if (!initialized ||
+                key.empty() ||
+                amount <= 0)
+                return false;
+
+            if (!rewarded.insert(key).second)
+                return false;
+
+            xp = static_cast<int>(
+                std::min(
+                    100000000LL,
+                    static_cast<long long>(xp)
+                        + amount
+                )
+            );
+
+            return true;
+        }
+
+        bool synchronize(
+            const Lib::Store& library,
+            const Achievements::Store& achievements,
+            const Recommendations::Statistics& stats
+        ) {
+
+            if (!initialized)
+                return false;
+
+            int previousXP = xp;
+
+            auto previousKeys = rewarded;
+
+            for (const auto& item :
+                 library.entries) {
+
+                std::string id =
+                    std::to_string(item.first);
+
+                const auto& entry =
+                    item.second;
+
+                if (entry.status == 3) {
+
+                    reward(
+                        "completed:" + id,
+                        100
+                    );
+                }
+
+                if (entry.rating > 0) {
+
+                    reward(
+                        "rated:" + id,
+                        10
+                    );
+                }
+
+                if (!entry.notes.empty()) {
+
+                    reward(
+                        "notes:" + id,
+                        15
+                    );
+                }
+            }
+
+            for (const auto& trophy :
+                 stats.achievements) {
+
+                if (!achievements.has(
+                    trophy.name
+                ))
+                    continue;
+
+                reward(
+                    "trophy:" + trophy.name,
+                    trophyXP(trophy)
+                );
+            }
+
+            if (previousKeys == rewarded)
+                return true;
+
+            if (!save()) {
+
+                xp = previousXP;
+
+                rewarded.swap(previousKeys);
+
+                return false;
+            }
+
+            return true;
+        }
+    };
+
+    inline bool update(
+        AppV1::State& app,
+        State& progression,
+        const Lib::Store& library,
+        Achievements::Store& achievements,
+        Recommendations::Statistics& stats,
+        Notifications::State& notifications,
+        bool silent = false
+    ) {
+
+        int oldLevel =
+            progression.level();
+
+        std::vector<
+            Recommendations::Achievement
+        > earned;
+
+        if (!achievements.synchronize(
+            stats, earned
+        )) {
+
+            notifications.push(
+                Notifications::Error,
+                "Ошибка достижений",
+                "Не удалось сохранить прогресс"
+            );
+
+            return false;
+        }
+
+        bool datesSaved = true;
+
+        if (!earned.empty()) {
+
+            auto previous =
+                app.player.encode();
+
+            for (const auto& trophy :
+                 earned) {
+
+                app.player.achievement(
+                    trophy.name
+                );
+            }
+
+            if (!app.savePlayer()) {
+
+                app.player.decode(previous);
+
+                datesSaved = false;
+
+                notifications.push(
+                    Notifications::Error,
+                    "Ошибка сохранения",
+                    "Не удалось записать даты трофеев"
+                );
+            }
+        }
+
+        bool xpSaved =
+            progression.synchronize(
+                library,
+                achievements,
+                stats
+            );
+
+        if (!xpSaved) {
+
+            notifications.push(
+                Notifications::Error,
+                "Ошибка XP",
+                "Не удалось сохранить опыт"
+            );
+        }
+
+        if (!silent) {
+
+            for (const auto& trophy :
+                 earned) {
+
+                notifications.push(
+                    Notifications::Achievement,
+                    "Получено достижение!",
+                    trophy.name
+                );
+            }
+
+            if (xpSaved &&
+                progression.level() > oldLevel) {
+
+                notifications.push(
+                    Notifications::Success,
+                    "Новый уровень!",
+                    "Уровень " +
+                        std::to_string(
+                            progression.level()
+                        )
+                );
+            }
+        }
+
+        app.trophies.rebuild(stats);
+
+        return datesSaved && xpSaved;
+    }
+}
