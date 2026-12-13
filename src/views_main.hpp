@@ -43,6 +43,7 @@ void drawSidebar(Scene2D& scene) {
     };
 
     for (int i = 0; i < 4; i++) {
+
         auto r = layout.navigationItem(i);
 
         Color bg = i == activeTab ? accent : sidebar;
@@ -68,6 +69,7 @@ void drawSidebar(Scene2D& scene) {
     );
 
     if (!layout.collapsed) {
+
         auto r = layout.profileText();
 
         regularFont.draw(
@@ -339,94 +341,231 @@ void drawHome(Scene2D& scene) {
     }
 }
 
+// ========================================
+// ЛИЧНАЯ БИБЛИОТЕКА V0.5
+// ========================================
+
 void drawLibrary(Scene2D& scene) {
 
-    drawHeader(scene, "Библиотека");
+    drawHeader(scene, "Моя библиотека");
 
-    const char* filters[] = {
-        "Все",
-        "В планах",
-        "Играю",
-        "Прошёл",
-        "Бросил",
-        "Избранное"
+    int counts[6] = {
+        static_cast<int>(libraryStore.entries.size()),
+        libraryStore.countByStatus(Lib::Status::Planned),
+        libraryStore.countByStatus(Lib::Status::Playing),
+        libraryStore.countByStatus(Lib::Status::Completed),
+        libraryStore.countByStatus(Lib::Status::Dropped),
+        libraryStore.countFavorites()
     };
 
     int width = (layout.contentWidth() - 75) / 6;
 
+    // Категории библиотеки.
     for (int i = 0; i < 6; i++) {
 
         Renderer::Rectangle r = {
             layout.contentX() + i * (width + 15),
-            130, width, 65
+            120, width, 65
         };
 
-        Color bg = i == selected ? accent : card;
+        bool active = i == libraryView.filter;
+
+        Color bg = active ? accent : card;
+
+        if (active && !libraryView.gridFocused) {
+
+            Renderer::Rectangle outline = {
+                r.x - 3,
+                r.y - 3,
+                r.width + 6,
+                r.height + 6
+            };
+
+            rectangle(scene, outline, highlight);
+        }
 
         rectangle(scene, r, bg);
 
+        char label[96];
+
+        std::snprintf(
+            label,
+            sizeof(label),
+            "%s (%d)",
+            LibraryView::filterName(i),
+            counts[i]
+        );
+
         smallFont.drawCentered(
-            scene, filters[i],
+            scene, label,
             r.x, r.y + 43,
-            r.width, white, bg
+            r.width,
+            white, bg
         );
     }
 
-    int planned =
-        libraryStore.countByStatus(Lib::Status::Planned);
-
-    int playing =
-        libraryStore.countByStatus(Lib::Status::Playing);
-
-    int completed =
-        libraryStore.countByStatus(Lib::Status::Completed);
-
-    int dropped =
-        libraryStore.countByStatus(Lib::Status::Dropped);
-
-    int favorites = libraryStore.countFavorites();
-
-    int total = static_cast<int>(
-        libraryStore.entries.size()
-    );
-
-    char buf[256];
+    char info[128];
 
     std::snprintf(
-        buf, sizeof(buf),
-        "Всего: %d   В планах: %d   Играю: %d   Прошёл: %d   Бросил: %d   Избранное: %d",
-        total, planned, playing,
-        completed, dropped, favorites
+        info,
+        sizeof(info),
+        "%s: %d",
+        LibraryView::filterName(libraryView.filter),
+        libraryView.count()
     );
 
     smallFont.draw(
-        scene, buf,
-        layout.contentX(), 230,
-        secondary, background,
-        layout.contentWidth()
+        scene, info,
+        layout.contentX(), 220,
+        secondary, background
     );
 
-    if (total == 0) {
+    // Пустая категория.
+    if (libraryView.count() == 0) {
 
         regularFont.drawCentered(
             scene,
-            "Твоя библиотека пока пуста",
-            layout.contentX(), 490,
+            "В этой категории пока нет игр",
+            layout.contentX(),
+            470,
             layout.contentWidth(),
-            secondary, background
+            white, background
         );
 
-    } else {
-
-        regularFont.drawCentered(
+        smallFont.drawCentered(
             scene,
-            "Список игр появится в следующем обновлении",
-            layout.contentX(), 490,
+            "Добавь игру через каталог",
+            layout.contentX(),
+            520,
             layout.contentWidth(),
             muted, background
         );
+
+        return;
+    }
+
+    int columns = layout.columns();
+
+    int first =
+        libraryView.scrollRow * columns;
+
+    int visible = columns * 2;
+
+    // Карточки сохранённых игр.
+    for (int i = 0; i < visible; i++) {
+
+        int index = first + i;
+
+        if (index >= libraryView.count())
+            break;
+
+        const Catalog::Game* game =
+            libraryView.games[index];
+
+        if (!game)
+            continue;
+
+        auto r = layout.cover(i);
+
+        bool focused =
+            libraryView.gridFocused &&
+            index == libraryView.selected;
+
+        drawCover(
+            scene,
+            r,
+            game,
+            focused
+        );
+
+        Lib::Entry entry =
+            libraryStore.get(game->id);
+
+        // Нижняя плашка с названием и статусом.
+        Renderer::Rectangle label = {
+            r.x,
+            r.y + r.height - 65,
+            r.width,
+            65
+        };
+
+        rectangle(scene, label, card);
+
+        smallFont.draw(
+            scene,
+            game->name.c_str(),
+            label.x + 8,
+            label.y + 26,
+            white, card,
+            label.width - 16
+        );
+
+        const char* status =
+            LibraryView::statusName(entry.status);
+
+        if (entry.status == 0)
+            status = "Избранное";
+
+        smallFont.draw(
+            scene,
+            status,
+            label.x + 8,
+            label.y + 54,
+            highlight, card,
+            label.width - 16
+        );
+
+        // Отметка избранного.
+        if (entry.favorite) {
+
+            Renderer::Rectangle favorite = {
+                r.x + r.width - 42,
+                r.y + 8,
+                34, 34
+            };
+
+            rectangle(scene, favorite, accent);
+
+            smallFont.drawCentered(
+                scene,
+                "+",
+                favorite.x,
+                favorite.y + 25,
+                favorite.width,
+                white, accent
+            );
+        }
+    }
+
+    // Индикатор позиции в библиотеке.
+    if (libraryView.gridFocused) {
+
+        char position[64];
+
+        std::snprintf(
+            position,
+            sizeof(position),
+            "%d / %d",
+            libraryView.selected + 1,
+            libraryView.count()
+        );
+
+        smallFont.draw(
+            scene,
+            position,
+            layout.contentX() +
+                layout.contentWidth() - 130,
+            220,
+            secondary,
+            background,
+            130
+        );
     }
 }
+
+// ========================================
+// ПРОФИЛЬ
+// ========================================
 
 void drawProfile(Scene2D& scene) {
 
@@ -470,21 +609,42 @@ void drawProfile(Scene2D& scene) {
     int dropped =
         libraryStore.countByStatus(Lib::Status::Dropped);
 
-    int favorites = libraryStore.countFavorites();
+    int favorites =
+        libraryStore.countFavorites();
 
     char s1[64], s2[64], s3[64], s4[64], s5[64];
 
-    std::snprintf(s1, sizeof(s1), "В планах: %d", planned);
-    std::snprintf(s2, sizeof(s2), "Играю: %d", playing);
-    std::snprintf(s3, sizeof(s3), "Пройдено: %d", completed);
-    std::snprintf(s4, sizeof(s4), "Брошено: %d", dropped);
-    std::snprintf(s5, sizeof(s5), "Избранное: %d", favorites);
+    std::snprintf(
+        s1, sizeof(s1),
+        "В планах: %d", planned
+    );
+
+    std::snprintf(
+        s2, sizeof(s2),
+        "Играю: %d", playing
+    );
+
+    std::snprintf(
+        s3, sizeof(s3),
+        "Пройдено: %d", completed
+    );
+
+    std::snprintf(
+        s4, sizeof(s4),
+        "Брошено: %d", dropped
+    );
+
+    std::snprintf(
+        s5, sizeof(s5),
+        "Избранное: %d", favorites
+    );
 
     const char* stats[] = {
         s1, s2, s3, s4, s5
     };
 
-    int width = (layout.contentWidth() - 80) / 5;
+    int width =
+        (layout.contentWidth() - 80) / 5;
 
     for (int i = 0; i < 5; i++) {
 
