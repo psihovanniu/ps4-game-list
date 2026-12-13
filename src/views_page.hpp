@@ -1,17 +1,11 @@
+
 #pragma once
 
-// Drawing functions. This file is included from main.cpp after the globals
-// (fonts, colors, layout, state) are declared, so it is not standalone.
-
 std::string joinList(const std::vector<std::string>& items) {
-
     std::string result;
 
     for (size_t i = 0; i < items.size(); i++) {
-
-        if (i > 0)
-            result += ", ";
-
+        if (i > 0) result += ", ";
         result += items[i];
     }
 
@@ -19,47 +13,28 @@ std::string joinList(const std::vector<std::string>& items) {
 }
 
 void drawGamePage(Scene2D& scene) {
-
     const Catalog::Game* game = database.findById(page.gameId);
 
-    if (!game)
-        return;
+    if (!game) return;
 
     Lib::Entry entry = libraryStore.get(game->id);
 
-    // vertical cover (left)
-    Renderer::Rectangle coverRect = { 80, 80, 300, 450 };
-
+    Renderer::Rectangle coverRect = {80, 80, 300, 450};
     rectangle(scene, coverRect, card);
 
     if (!imageCache.draw(scene, assetRoot + game->cover, coverRect)) {
-
         smallFont.drawCentered(
-            scene,
-            game->name.c_str(),
-            coverRect.x,
-            coverRect.y + coverRect.height / 2,
-            coverRect.width,
-            white,
-            card
+            scene, game->name.c_str(),
+            coverRect.x, coverRect.y + coverRect.height / 2,
+            coverRect.width, white, card
         );
     }
 
-    // horizontal background image (right)
-    Renderer::Rectangle imageRect = { 1100, 80, 740, 416 };
-
+    Renderer::Rectangle imageRect = {1100, 80, 740, 416};
     rectangle(scene, imageRect, card);
-
     imageCache.draw(scene, assetRoot + game->image, imageRect);
 
-    // title, year, rating, genres (middle)
-    titleFont.draw(
-        scene,
-        game->name.c_str(),
-        430, 150,
-        white, background,
-        640
-    );
+    titleFont.draw(scene, game->name.c_str(), 430, 150, white, background, 640);
 
     std::string meta;
 
@@ -67,49 +42,24 @@ void drawGamePage(Scene2D& scene) {
         meta += std::to_string(game->year);
 
     if (game->rating > 0.0f) {
-
         char rating[48];
+        std::snprintf(rating, sizeof(rating), "Рейтинг RAWG: %.1f / 5",
+            static_cast<double>(game->rating));
 
-        std::snprintf(
-            rating,
-            sizeof(rating),
-            "Рейтинг RAWG: %.1f / 5",
-            static_cast<double>(game->rating)
-        );
-
-        if (!meta.empty())
-            meta += "  ·  ";
-
+        if (!meta.empty()) meta += "  ·  ";
         meta += rating;
     }
 
-    if (!meta.empty()) {
-
-        regularFont.draw(
-            scene,
-            meta.c_str(),
-            430, 215,
-            secondary, background,
-            640
-        );
-    }
+    if (!meta.empty())
+        regularFont.draw(scene, meta.c_str(), 430, 215, secondary, background, 640);
 
     std::string genres = joinList(game->genres);
 
-    if (!genres.empty()) {
+    if (!genres.empty())
+        smallFont.draw(scene, genres.c_str(), 430, 265, muted, background, 640);
 
-        smallFont.draw(
-            scene,
-            genres.c_str(),
-            430, 265,
-            muted, background,
-            640
-        );
-    }
-
-    // status and favorite buttons
-    Renderer::Rectangle statusButton = { 430, 310, 315, 64 };
-    Renderer::Rectangle favoriteButton = { 765, 310, 315, 64 };
+    Renderer::Rectangle statusButton = {430, 310, 315, 64};
+    Renderer::Rectangle favoriteButton = {765, 310, 315, 64};
 
     Color statusColor = page.focus == 0 ? accent : card;
     Color favoriteColor = page.focus == 1 ? accent : card;
@@ -117,119 +67,82 @@ void drawGamePage(Scene2D& scene) {
     rectangle(scene, statusButton, statusColor);
     rectangle(scene, favoriteButton, favoriteColor);
 
-    std::string statusText =
-        entry.status == 0
+    std::string statusText = entry.status == 0
         ? std::string("Добавить в список")
         : std::string("Статус: ") + GamePage::statusLabel(entry.status);
 
-    smallFont.drawCentered(
-        scene,
-        statusText.c_str(),
-        statusButton.x,
-        statusButton.y + 42,
-        statusButton.width,
-        white,
-        statusColor
-    );
+    smallFont.drawCentered(scene, statusText.c_str(),
+        statusButton.x, statusButton.y + 42,
+        statusButton.width, white, statusColor);
 
-    smallFont.drawCentered(
-        scene,
+    smallFont.drawCentered(scene,
         entry.favorite ? "В избранном" : "В избранное",
-        favoriteButton.x,
-        favoriteButton.y + 42,
-        favoriteButton.width,
-        white,
-        favoriteColor
-    );
+        favoriteButton.x, favoriteButton.y + 42,
+        favoriteButton.width, white, favoriteColor);
 
-    if (saveFailed) {
+    if (saveFailed)
+        smallFont.draw(scene, "Не удалось сохранить библиотеку",
+            430, 415, red, background, 650);
 
-        smallFont.draw(
-            scene,
-            "Не удалось сохранить библиотеку",
-            430, 415,
-            red, background,
-            650
-        );
-    }
-
-    // description panel (bottom)
-    Renderer::Rectangle panel = { 80, 560, 1760, 380 };
-
+    Renderer::Rectangle panel = {80, 560, 1760, 380};
     rectangle(scene, panel, card);
 
     if (page.lines.empty()) {
-
-        smallFont.draw(
-            scene,
-            "Описание отсутствует",
-            110, 612,
-            muted, card
-        );
-
+        smallFont.draw(scene, "Описание отсутствует",
+            110, 612, muted, card);
     } else {
-
         for (int i = 0; i < GamePage::VISIBLE_LINES; i++) {
-
             size_t index = static_cast<size_t>(page.descLine + i);
+            if (index >= page.lines.size()) break;
 
-            if (index >= page.lines.size())
-                break;
-
-            smallFont.draw(
-                scene,
-                page.lines[index].c_str(),
-                110, 612 + i * 40,
-                white, card,
-                1700
-            );
+            smallFont.draw(scene, page.lines[index].c_str(),
+                110, 612 + i * 40, white, card, 1700);
         }
 
-        if (page.descLine + GamePage::VISIBLE_LINES
-            < static_cast<int>(page.lines.size())) {
-
-            smallFont.draw(
-                scene,
-                "Вниз: ещё",
-                1640, 920,
-                muted, card,
-                180
-            );
+        if (page.descLine + GamePage::VISIBLE_LINES <
+            static_cast<int>(page.lines.size())) {
+            smallFont.draw(scene, "Вниз: ещё", 1640, 920, muted, card, 180);
         }
     }
 }
 
 void drawInterface(Scene2D& scene) {
-
+    logStep("DI 1 before framebuffer fill");
     scene.FrameBufferFill(background);
+    logStep("DI 2 after framebuffer fill");
 
     if (page.open) {
-
+        logStep("DI page before");
         drawGamePage(scene);
+        logStep("DI page after");
         drawPageFooter(scene);
+        logStep("DI page footer after");
         return;
     }
 
+    logStep("DI 3 before sidebar");
     drawSidebar(scene);
+    logStep("DI 4 after sidebar");
+
+    logStep("DI 5 before home switch");
 
     switch (activeTab) {
-
         case 0:
             drawHome(scene);
             break;
-
         case 1:
             drawCatalog(scene);
             break;
-
         case 2:
             drawLibrary(scene);
             break;
-
         case 3:
             drawProfile(scene);
             break;
     }
 
+    logStep("DI 6 after page content");
+
     drawFooter(scene);
+    logStep("DI 7 after footer");
 }
