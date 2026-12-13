@@ -1,4 +1,3 @@
-
 #pragma once
 
 std::string joinList(const std::vector<std::string>& items) {
@@ -6,7 +5,6 @@ std::string joinList(const std::vector<std::string>& items) {
     std::string result;
 
     for (size_t i = 0; i < items.size(); i++) {
-
         if (i > 0)
             result += ", ";
 
@@ -18,6 +16,8 @@ std::string joinList(const std::vector<std::string>& items) {
 
 void drawGamePage(Scene2D& scene) {
 
+    logStep("PAGE 1: find game");
+
     const Catalog::Game* game = database.findById(page.gameId);
 
     if (!game)
@@ -25,12 +25,12 @@ void drawGamePage(Scene2D& scene) {
 
     Lib::Entry entry = libraryStore.get(game->id);
 
-    Renderer::Rectangle coverRect = {80, 80, 300, 450};
+    logStep("PAGE 2: cover");
 
+    Renderer::Rectangle coverRect = {80, 80, 300, 450};
     rectangle(scene, coverRect, card);
 
     if (!imageCache.draw(scene, assetRoot + game->cover, coverRect)) {
-
         smallFont.drawCentered(
             scene,
             game->name.c_str(),
@@ -42,11 +42,14 @@ void drawGamePage(Scene2D& scene) {
         );
     }
 
-    Renderer::Rectangle imageRect = {1100, 80, 740, 416};
+    logStep("PAGE 3: background image");
 
+    Renderer::Rectangle imageRect = {1100, 80, 740, 416};
     rectangle(scene, imageRect, card);
 
     imageCache.draw(scene, assetRoot + game->image, imageRect);
+
+    logStep("PAGE 4: title");
 
     titleFont.draw(
         scene,
@@ -79,7 +82,6 @@ void drawGamePage(Scene2D& scene) {
     }
 
     if (!meta.empty()) {
-
         regularFont.draw(
             scene,
             meta.c_str(),
@@ -92,7 +94,6 @@ void drawGamePage(Scene2D& scene) {
     std::string genres = joinList(game->genres);
 
     if (!genres.empty()) {
-
         smallFont.draw(
             scene,
             genres.c_str(),
@@ -101,6 +102,8 @@ void drawGamePage(Scene2D& scene) {
             640
         );
     }
+
+    logStep("PAGE 5: buttons");
 
     Renderer::Rectangle statusButton = {430, 310, 315, 64};
     Renderer::Rectangle favoriteButton = {765, 310, 315, 64};
@@ -137,7 +140,6 @@ void drawGamePage(Scene2D& scene) {
     );
 
     if (saveFailed) {
-
         smallFont.draw(
             scene,
             "Не удалось сохранить библиотеку",
@@ -147,8 +149,9 @@ void drawGamePage(Scene2D& scene) {
         );
     }
 
-    Renderer::Rectangle panel = {80, 560, 1760, 380};
+    logStep("PAGE 6: description");
 
+    Renderer::Rectangle panel = {80, 560, 1760, 380};
     rectangle(scene, panel, card);
 
     if (page.lines.empty()) {
@@ -178,8 +181,8 @@ void drawGamePage(Scene2D& scene) {
             );
         }
 
-        if (page.descLine + GamePage::VISIBLE_LINES
-            < static_cast<int>(page.lines.size())) {
+        if (page.descLine + GamePage::VISIBLE_LINES <
+            static_cast<int>(page.lines.size())) {
 
             smallFont.draw(
                 scene,
@@ -190,20 +193,37 @@ void drawGamePage(Scene2D& scene) {
             );
         }
     }
+
+    logStep("PAGE 7: complete");
 }
 
 void drawInterface(Scene2D& scene) {
 
+    logStep("DI 1: before framebuffer fill");
+
     scene.FrameBufferFill(background);
+
+    logStep("DI 2: after framebuffer fill");
 
     if (page.open) {
 
+        logStep("DI PAGE: before");
         drawGamePage(scene);
+        logStep("DI PAGE: after");
+
         drawPageFooter(scene);
+
+        logStep("DI PAGE: footer complete");
         return;
     }
 
+    logStep("DI 3: before sidebar");
+
     drawSidebar(scene);
+
+    logStep("DI 4: after sidebar");
+
+    logStep("DI 5: before content");
 
     switch (activeTab) {
 
@@ -224,5 +244,9 @@ void drawInterface(Scene2D& scene) {
             break;
     }
 
+    logStep("DI 6: after content");
+
     drawFooter(scene);
+
+    logStep("DI 7: after footer");
 }
