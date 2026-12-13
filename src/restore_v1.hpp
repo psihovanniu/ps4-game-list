@@ -96,6 +96,39 @@ namespace RestoreV1 {
         return true;
     }
 
+    inline bool validateProgression(
+        const Lib::Json& data
+    ) {
+
+        if (!data.is_object())
+            return false;
+
+        if (data.value("version", 0) != 1)
+            return false;
+
+        if (!data.contains("xp") ||
+            !data["xp"].is_number_integer())
+            return false;
+
+        int xp = data["xp"].get<int>();
+
+        if (xp < 0 || xp > 100000000)
+            return false;
+
+        if (!data.contains("rewarded") ||
+            !data["rewarded"].is_array())
+            return false;
+
+        for (const auto& item :
+             data["rewarded"]) {
+
+            if (!item.is_string())
+                return false;
+        }
+
+        return true;
+    }
+
     inline bool apply(
         AppV1::State& app,
         InputSettingsV1::State& state,
@@ -119,6 +152,9 @@ namespace RestoreV1 {
 
         const std::string achievementsPath =
             "/data/gamelist/achievements.json";
+
+        const std::string progressionPath =
+            "/data/gamelist/progression.json";
 
         if (libraryPath.empty() ||
             !library.writable ||
@@ -202,6 +238,20 @@ namespace RestoreV1 {
                 pending.at("achievements").dump(2),
                 false
             });
+
+            if (pending.contains("progression") &&
+                validateProgression(
+                    pending.at("progression")
+                )) {
+
+                files.push_back({
+
+                    progressionPath,
+                    "",
+                    pending.at("progression").dump(2),
+                    false
+                });
+            }
 
         } catch (...) {
 
@@ -393,7 +443,8 @@ namespace RestoreV1 {
                 journal.at("files");
 
             if (!items.is_array() ||
-                items.size() != 3)
+                items.size() < 3 ||
+                items.size() > 4)
                 return false;
 
             std::vector<File> files;
@@ -415,37 +466,8 @@ namespace RestoreV1 {
                         "/data/gamelist/player_data.json" &&
 
                     file.path !=
-                        "/data/gamelist/achievements.json"
+                        "/data/gamelist/achievements.json" &&
+
+                    file.path !=
+                        "/data/gamelist/progression.json"
                 ) {
-
-                    return false;
-                }
-
-                for (const auto& existing : files) {
-
-                    if (existing.path == file.path)
-                        return false;
-                }
-
-                file.existed =
-                    item.at("existed").get<bool>();
-
-                file.previous =
-                    item.at("previous").get<
-                        std::string
-                    >();
-
-                files.push_back(file);
-            }
-
-            if (!rollback(files))
-                return false;
-
-            return unlink(path.c_str()) == 0;
-
-        } catch (...) {
-
-            return false;
-        }
-    }
-}
