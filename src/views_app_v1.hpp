@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include "app_v1.hpp"
@@ -42,7 +43,6 @@ namespace AppScreenV1 {
         );
 
         const char* symbols[] = {
-
             "H",
             "C",
             "L",
@@ -69,7 +69,6 @@ namespace AppScreenV1 {
             rectangle(scene, r, bg);
 
             if (active) {
-
                 rectangle(
                     scene,
                     {r.x, r.y, 4, r.height},
@@ -78,7 +77,6 @@ namespace AppScreenV1 {
             }
 
             if (layout.collapsed) {
-
                 regularFont.drawCentered(
                     scene,
                     symbols[i],
@@ -88,9 +86,7 @@ namespace AppScreenV1 {
                     theme.text,
                     bg
                 );
-
             } else {
-
                 smallFont.draw(
                     scene,
                     Navigation::pageName(i),
@@ -229,9 +225,7 @@ namespace AppScreenV1 {
         );
 
         if (!app.ready) {
-
             drawError(scene, app);
-
             return;
         }
 
@@ -393,3 +387,27 @@ namespace AppScreenV1 {
                         app.layout,
                         app.design
                     );
+
+                    break;
+                }
+
+                break;
+
+            case Navigation::Settings:
+
+                SettingsV1::draw(
+                    scene,
+                    app.settings,
+                    library,
+                    app.layout,
+                    app.design
+                );
+
+                break;
+
+            default:
+                break;
+        }
+    }
+
+}
