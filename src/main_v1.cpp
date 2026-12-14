@@ -22,8 +22,6 @@
 
 #include <orbis/UserService.h>
 
-// Shared graphics resources.
-
 Catalog::Database database;
 Images::Cache imageCache;
 Lib::Store libraryStore;
@@ -84,7 +82,6 @@ inline void rectangle(
     );
 }
 
-// Global layout used by the view files (views_achievements.hpp and others).
 Renderer::Layout layout;
 
 #include "runtime_v1.hpp"
@@ -180,8 +177,11 @@ static void refreshProgress(
         logStep("FAIL progression update");
     }
 
-    runtime.app.currentXP = runtime.progression.xp;
-    runtime.app.currentLevel = runtime.progression.level();
+    runtime.app.currentXP =
+        runtime.progression.xp;
+
+    runtime.app.currentLevel =
+        runtime.progression.level();
 }
 
 static void showErrors() {
@@ -261,7 +261,7 @@ int main() {
         return 1;
     }
 
-    // Load the packaged 1.0 catalog.
+    // Load the packaged catalog.
 
     assetRoot = "/app0/";
 
@@ -400,6 +400,20 @@ int main() {
                 );
 
             if (restored) {
+
+                // Reload restored XP before
+                // recalculating progression.
+
+                if (!runtime.progression.load()) {
+
+                    logStep(
+                        "FAIL restored XP load"
+                    );
+
+                    return 1;
+                }
+
+                logStep("restored XP loaded");
 
                 refreshProgress(true);
 
