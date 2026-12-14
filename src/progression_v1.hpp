@@ -4,6 +4,7 @@
 #include <vector>
 #include <algorithm>
 #include <unordered_set>
+#include <cerrno>
 
 #include "app_v1.hpp"
 #include "achievements.hpp"
@@ -77,56 +78,29 @@ namespace ProgressionV1 {
             return data.dump(2);
         }
 
-        bool save() const {
-
-            if (!initialized)
-                return false;
-
-            return Lib::Store::writeAtomic(
-                path,
-                encode()
-            );
-        }
-
-        bool load() {
-
-            initialized = false;
-
-            std::string text;
-
-            if (!Lib::Store::readFile(
-                path, text
-            )) {
-
-                errno = 0;
-
-                if (access(
-                    path.c_str(), F_OK
-                ) != 0 && errno == ENOENT) {
-
-                    xp = 0;
-                    rewarded.clear();
-
-                    initialized = true;
-
-                    return true;
-                }
-
-                return false;
-            }
+        bool decode(
+            const std::string& text
+        ) {
 
             try {
 
                 auto data =
                     Lib::Json::parse(text);
 
+                if (!data.is_object())
+                    return false;
+
                 if (data.value(
                     "version", 0
                 ) != 1)
                     return false;
 
-                int loadedXP =
-                    data.at("xp").get<int>();
+                if (!data.contains("xp") ||
+                    !data["xp"].is_number_integer())
+                    return false;
+
+                long long loadedXP =
+                    data.at("xp").get<long long>();
 
                 if (loadedXP < 0 ||
                     loadedXP > 100000000)
@@ -154,7 +128,9 @@ namespace ProgressionV1 {
 
                 rewarded.swap(loaded);
 
-                xp = loadedXP;
+                xp = static_cast<int>(
+                    loadedXP
+                );
 
                 initialized = true;
 
@@ -164,6 +140,103 @@ namespace ProgressionV1 {
 
                 return false;
             }
+        }
+
+        bool save() const {
+
+            if (!initialized)
+                return false;
+
+            std::string previous;
+
+            State validated;
+
+            if (Lib::Store::readFile(
+                path, previous
+            ) && validated.decode(previous)) {
+
+                if (!Lib::Store::writeAtomic(
+                    path + ".bak",
+                    previous
+                )) {
+
+                    return false;
+                }
+            }
+
+            return Lib::Store::writeAtomic(
+                path,
+                encode()
+            );
+        }
+
+        bool load() {
+
+            initialized = false;
+
+            std::string text;
+
+            // Load the primary save.
+
+            if (Lib::Store::readFile(
+                path, text
+            ) && decode(text)) {
+
+                return true;
+            }
+
+            // Recover from a valid backup.
+
+            if (Lib::Store::readFile(
+                path + ".bak", text
+            ) && decode(text)) {
+
+                if (!Lib::Store::writeAtomic(
+                    path, text
+                )) {
+
+                    initialized = false;
+
+                    return false;
+                }
+
+                return true;
+            }
+
+            // Start fresh only when both
+            // save files are missing.
+
+            errno = 0;
+
+            bool missingMain =
+                access(
+                    path.c_str(), F_OK
+                ) != 0 && errno == ENOENT;
+
+            errno = 0;
+
+            bool missingBackup =
+                access(
+                    (path + ".bak").c_str(),
+                    F_OK
+                ) != 0 && errno == ENOENT;
+
+            if (missingMain &&
+                missingBackup) {
+
+                xp = 0;
+
+                rewarded.clear();
+
+                initialized = true;
+
+                return true;
+            }
+
+            // Never overwrite corrupted saves
+            // with an empty progression state.
+
+            return false;
         }
 
         bool reward(
