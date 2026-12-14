@@ -282,56 +282,9 @@ jobs:
       - name: Prepare packaging script
         if: inputs.mode == 'full'
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          path = Path("scripts/package_ps4.sh")
-
-          code = path.read_text(
-              encoding="utf-8"
-          )
-
-          def replace(old, new):
-
-              global code
-
-              assert code.count(old) == 1, old
-
-              code = code.replace(old, new, 1)
-
-          replace(
-              'VERSION="01.06"',
-              'VERSION="01.10"'
-          )
-
-          replace(
-              'cp assets/fonts/OFL.txt package/assets/fonts/',
-              '''cp assets/fonts/OFL.txt package/assets/fonts/
-          cp -r assets/avatars package/assets/
-          cp -r assets/trophies package/assets/'''
-          )
-
-          replace(
-              "assert covers == 2000",
-              '''import json
-          with open("games.json", encoding="utf-8") as f:
-              catalog = json.load(f)
-          games = catalog["games"] if isinstance(catalog, dict) else catalog
-          assert covers == len(games)'''
-          )
-
-          replace(
-              "assert images == 1999",
-              "assert images <= len(games)"
-          )
-
-          path.write_text(
-              code,
-              encoding="utf-8"
-          )
-
-          print("Packaging prepared for 1.0")
-          PY
+          bash -n scripts/package_ps4.sh
+          chmod +x scripts/package_ps4.sh
+          echo "Packaging prepared for 1.0"
 
       - name: Build PKG
         if: inputs.mode == 'full'
@@ -360,4 +313,3 @@ jobs:
           path: build/
           if-no-files-found: ignore
           retention-days: 7
-          
