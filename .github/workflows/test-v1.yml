@@ -1,0 +1,229 @@
+name: Test PS4 Library
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/**'
+      - '.github/workflows/test-v1.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            g++ nlohmann-json3-dev
+
+      - name: Create tests
+        run: |
+          mkdir -p tests
+
+          cat > tests/test_core.cpp <<'CPP'
+          #include <cassert>
+          #include <iostream>
+          #include <filesystem>
+
+          #include "library.hpp"
+          #include "player_data.hpp"
+          #include "catalog.hpp"
+
+          int main() {
+
+              namespace fs = std::filesystem;
+
+              fs::create_directories("test_data");
+
+              Lib::Store library;
+
+              assert(library.load(
+                  "test_data/library.json"
+              ));
+
+              library.setStatus(
+                  100,
+                  Lib::Status::Completed
+              );
+
+              assert(library.get(100).status == 3);
+
+              std::cout << "PASS: Game status\n";
+
+              library.toggleFavorite(100);
+
+              assert(library.get(100).favorite);
+
+              std::cout << "PASS: Favorites\n";
+
+              library.setRating(100, 8);
+
+              assert(library.get(100).rating == 8);
+
+              library.setRating(101, 100);
+
+              assert(library.get(101).rating == 10);
+
+              std::cout << "PASS: Ratings\n";
+
+              library.setNotes(
+                  100, "Тест заметки"
+              );
+
+              assert(
+                  library.get(100).notes ==
+                  "Тест заметки"
+              );
+
+              std::cout << "PASS: Notes\n";
+
+              library.settings.theme = 5;
+
+              library.settings.animations = false;
+
+              assert(library.save());
+
+              Lib::Store loaded;
+
+              assert(loaded.load(
+                  "test_data/library.json"
+              ));
+
+              assert(loaded.get(100).rating == 8);
+
+              assert(loaded.settings.theme == 5);
+
+              assert(!loaded.settings.animations);
+
+              std::cout << "PASS: Save and load\n";
+
+              assert(library.backup());
+
+              assert(Lib::Store::writeAtomic(
+                  "test_data/library.json",
+                  "INVALID JSON"
+              ));
+
+              Lib::Store recovered;
+
+              assert(recovered.load(
+                  "test_data/library.json"
+              ));
+
+              assert(recovered.get(100).rating == 8);
+
+              std::cout << "PASS: Backup recovery\n";
+
+              assert(!recovered.decode(
+                  "BROKEN JSON"
+              ));
+
+              assert(recovered.get(100).rating == 8);
+
+              std::cout << "PASS: Invalid JSON protection\n";
+
+              PlayerData::Store player;
+
+              assert(player.load(
+                  "test_data/player.json"
+              ));
+
+              player.setMinutes(100, 120);
+
+              assert(player.get(100).minutes == 120);
+
+              std::cout << "PASS: Playtime\n";
+
+              int collection =
+                  player.createCollection("Тест");
+
+              assert(collection > 0);
+
+              assert(player.toggleCollectionGame(
+                  collection, 100
+              ));
+
+              assert(player.renameCollection(
+                  collection, "Избранное"
+              ));
+
+              assert(player.save());
+
+              PlayerData::Store restored;
+
+              assert(restored.load(
+                  "test_data/player.json"
+              ));
+
+              assert(restored.get(100).minutes == 120);
+
+              assert(restored.collections.size() == 1);
+
+              assert(
+                  restored.collections[0].name ==
+                  "Избранное"
+              );
+
+              assert(
+                  restored.collections[0].games.size() == 1
+              );
+
+              std::cout << "PASS: Collections\n";
+
+              assert(restored.deleteCollection(
+                  collection
+              ));
+
+              assert(restored.collections.empty());
+
+              std::cout << "PASS: Collection deletion\n";
+
+              assert(
+                  Catalog::normalize("PLAYSTATION") ==
+                  "playstation"
+              );
+
+              assert(
+                  Catalog::normalize("ПРИВЕТ") ==
+                  "привет"
+              );
+
+              assert(
+                  Catalog::normalize("ЁЖИК") ==
+                  "ёжик"
+              );
+
+              std::cout << "PASS: UTF-8 normalization\n";
+
+              fs::remove_all("test_data");
+
+              std::cout <<
+                  "\nALL CORE TESTS PASSED\n";
+
+              return 0;
+          }
+          CPP
+
+      - name: Compile tests
+        run: |
+          g++ \
+            -std=c++17 \
+            -O2 \
+            -Wall \
+            -Wextra \
+            -I src \
+            -I /usr/include/nlohmann \
+            tests/test_core.cpp \
+            -o tests/test_core
+
+      - name: Run tests
+        run: ./tests/test_core
