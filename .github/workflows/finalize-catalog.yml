@@ -1,0 +1,180 @@
+name: Finalize PS4 Catalog 1.1
+
+on:
+  workflow_dispatch:
+    inputs:
+      recheck_run_id:
+        description: "Recheck workflow run ID"
+        required: true
+        default: "49432028756"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ps4-catalog-finalize
+  cancel-in-progress: false
+
+jobs:
+  finalize:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download rechecked catalog
+        uses: actions/download-artifact@v4
+        with:
+          name: PS4-Library-1.1-Rechecked
+          run-id: ${{ inputs.recheck_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: rechecked/
+
+      - name: Prepare catalog
+        run: |
+          cp rechecked/games_rechecked.json .
+          cp rechecked/games_pending_review.json .
+
+          test -s games_rechecked.json
+          test -s games_pending_review.json
+          test -s scripts/catalog_overrides.json
+
+      - name: Validate scripts
+        run: |
+          python -m py_compile scripts/finalize_catalog.py
+          python -m json.tool scripts/catalog_overrides.json > /dev/null
+
+      - name: Finalize catalog
+        run: |
+          python -u scripts/finalize_catalog.py
+
+      - name: Verify final catalog
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          def load(name):
+              return json.loads(
+                  Path(name).read_text(encoding="utf-8")
+              )
+
+          original = (
+              load("games_rechecked.json")
+              + load("games_pending_review.json")
+          )
+
+          final = load("games_final.json")
+          review = load("games_final_review.json")
+          excluded = load("games_excluded.json")
+
+          original_ids = [
+              int(g["id"]) for g in original
+          ]
+
+          final_ids = [
+              int(g["id"]) for g in final
+          ]
+
+          review_ids = [
+              int(g["game"]["id"]) for g in review
+          ]
+
+          excluded_ids = [
+              int(g["game"]["id"]) for g in excluded
+          ]
+
+          result_ids = (
+              final_ids
+              + review_ids
+              + excluded_ids
+          )
+
+          assert len(original_ids) == len(set(original_ids))
+          assert len(result_ids) == len(set(result_ids))
+          assert set(original_ids) == set(result_ids)
+          assert len(final) >= 2000
+
+          assert all(
+              g.get("ps4_verified") is True
+              for g in final
+          )
+
+          print("Original:", len(original))
+          print("Included:", len(final))
+          print("Review:", len(review))
+          print("Excluded:", len(excluded))
+          print("Duplicate IDs: 0")
+          print("Lost IDs: 0")
+          print("Catalog verification passed")
+          PY
+
+      - name: Create summary
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(
+              Path("catalog_final_report.json")
+              .read_text(encoding="utf-8")
+          )
+
+          lines = [
+              "# PS4 Library 1.1",
+              "## Catalog finalization",
+              ""
+          ]
+
+          for key in [
+              "original",
+              "included",
+              "pending_review",
+              "excluded",
+              "applied_overrides"
+          ]:
+              lines.append(
+                  f"- {key}: {report.get(key)}"
+              )
+
+          lines.append("")
+          lines.append("## Classification reasons")
+
+          for reason, count in report.get(
+              "reasons", {}
+          ).items():
+              lines.append(f"- {reason}: {count}")
+
+          summary = "\n".join(lines)
+
+          print(summary)
+
+          with open(
+              os.environ["GITHUB_STEP_SUMMARY"],
+              "a",
+              encoding="utf-8"
+          ) as file:
+              file.write(summary)
+          PY
+
+      - name: Upload final catalog
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Library-1.1-Final-Catalog
+          path: |
+            games_final.json
+            games_final_review.json
+            games_excluded.json
+            catalog_final_report.json
+          if-no-files-found: error
+          retention-days: 30
