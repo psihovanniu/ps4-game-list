@@ -85,6 +85,7 @@ inline void rectangle(
 Renderer::Layout layout;
 
 #include "runtime_v1.hpp"
+#include "error_screen_v1.hpp"
 
 RuntimeV1::State runtime;
 
@@ -217,9 +218,7 @@ int main() {
     if (file)
         std::fclose(file);
 
-    logStep("start PS4 Library 1.0");
-
-    // Preserve the working graphics setup.
+    logStep("start PS4 Library 1.1");
 
     Scene2D scene(1920, 1080, 4);
 
@@ -246,22 +245,25 @@ int main() {
 
         logStep("FAIL keyboard UTF test");
 
-        return 1;
+        return ErrorScreenV1::show(
+            scene,
+            "E001",
+            "Ошибка проверки клавиатуры"
+        );
     }
 
     logStep("keyboard UTF test ok");
-
-    // Recover an interrupted restore
-    // before loading player data.
 
     if (!RestoreV1::recoverInterrupted()) {
 
         logStep("FAIL restore recovery");
 
-        return 1;
+        return ErrorScreenV1::show(
+            scene,
+            "E002",
+            "Не удалось восстановить сохранения"
+        );
     }
-
-    // Load the packaged catalog.
 
     assetRoot = "/app0/";
 
@@ -271,7 +273,11 @@ int main() {
 
         logStep("FAIL catalog load");
 
-        return 1;
+        return ErrorScreenV1::show(
+            scene,
+            "E003",
+            "Не удалось загрузить каталог игр"
+        );
     }
 
     logStep("catalog loaded");
@@ -282,7 +288,11 @@ int main() {
 
         logStep("FAIL library load");
 
-        return 1;
+        return ErrorScreenV1::show(
+            scene,
+            "E004",
+            "Ошибка загрузки библиотеки"
+        );
     }
 
     imageCache.setPerformanceMode(
@@ -301,7 +311,11 @@ int main() {
 
         logStep("FAIL controller init");
 
-        return 1;
+        return ErrorScreenV1::show(
+            scene,
+            "E005",
+            "Не удалось подключить контроллер"
+        );
     }
 
     logStep("controller ok");
@@ -311,11 +325,17 @@ int main() {
         libraryStore
     )) {
 
+        logStep("FAIL runtime init");
+
         logStep(
             runtime.app.error.c_str()
         );
 
-        return 1;
+        return ErrorScreenV1::show(
+            scene,
+            "E006",
+            "Ошибка загрузки данных профиля"
+        );
     }
 
     refreshProgress(true);
@@ -401,9 +421,6 @@ int main() {
 
             if (restored) {
 
-                // Reload restored XP before
-                // recalculating progression.
-
                 if (!runtime.progression.load()) {
 
                     logStep(
@@ -434,6 +451,15 @@ int main() {
 
             } else {
 
+                if (!runtime.app.ready) {
+
+                    logStep(
+                        "FAIL unsafe restore state"
+                    );
+
+                    return 1;
+                }
+
                 runtime.notifications.push(
                     Notifications::Error,
                     "Ошибка восстановления",
@@ -443,9 +469,6 @@ int main() {
 
             changed = true;
         }
-
-        // Recalculate statistics only
-        // after library changes.
 
         if (changed &&
             runtime.app.ready) {
@@ -495,8 +518,6 @@ int main() {
 
             dirty--;
         }
-
-        // Do not remove the framebuffer fix.
 
         scene.SubmitFlip(frame);
         scene.FrameWait(frame);
