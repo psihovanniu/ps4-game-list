@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <ctime>
+#include <cerrno>
 #include <unistd.h>
 #include "json.hpp"
 
@@ -55,6 +56,17 @@ struct Store {
     std::string errorMsg;
 
     bool writable = true;
+
+    static bool missing(
+        const std::string& filename
+    ) {
+
+        errno = 0;
+
+        return access(
+            filename.c_str(), F_OK
+        ) != 0 && errno == ENOENT;
+    }
 
     static bool readFile(
         const std::string& filename,
@@ -212,7 +224,7 @@ struct Store {
                 );
 
                 newSettings.catalogSort = std::clamp(
-                    s.value("catalogSort", 0), 0, 4
+                    s.value("catalogSort", 0), 0, 7
                 );
 
                 newSettings.librarySort = std::clamp(
@@ -283,18 +295,24 @@ struct Store {
             return true;
         }
 
-        // Try recovery from the automatic backup.
         if (readFile(path + ".bak", data) &&
             decode(data)) {
+
+            if (!writeAtomic(path, data)) {
+
+                errorMsg =
+                    "Cannot restore library from backup";
+
+                return false;
+            }
 
             writable = true;
             errorMsg = "Recovered from backup";
             return true;
         }
 
-        // A new installation without existing saves.
-        if (access(path.c_str(), F_OK) != 0 &&
-            access((path + ".bak").c_str(), F_OK) != 0) {
+        if (missing(path) &&
+            missing(path + ".bak")) {
 
             entries.clear();
             profile = Profile{};
