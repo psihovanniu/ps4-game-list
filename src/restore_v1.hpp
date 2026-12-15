@@ -100,30 +100,126 @@ namespace RestoreV1 {
         const Lib::Json& data
     ) {
 
-        if (!data.is_object())
-            return false;
+        try {
 
-        if (data.value("version", 0) != 1)
-            return false;
-
-        if (!data.contains("xp") ||
-            !data["xp"].is_number_integer())
-            return false;
-
-        int xp = data["xp"].get<int>();
-
-        if (xp < 0 || xp > 100000000)
-            return false;
-
-        if (!data.contains("rewarded") ||
-            !data["rewarded"].is_array())
-            return false;
-
-        for (const auto& item :
-             data["rewarded"]) {
-
-            if (!item.is_string())
+            if (!data.is_object())
                 return false;
+
+            if (!data.contains("version") ||
+                !data["version"].is_number_integer() ||
+                data["version"] != 1)
+                return false;
+
+            if (!data.contains("xp") ||
+                !data["xp"].is_number_integer())
+                return false;
+
+            if (data["xp"] < 0 ||
+                data["xp"] > 100000000)
+                return false;
+
+            if (!data.contains("rewarded") ||
+                !data["rewarded"].is_array())
+                return false;
+
+            for (const auto& item :
+                 data["rewarded"]) {
+
+                if (!item.is_string())
+                    return false;
+            }
+
+            return true;
+
+        } catch (...) {
+
+            return false;
+        }
+    }
+
+    inline void addFile(
+        std::vector<File>& files,
+        const std::string& path,
+        const std::string& incoming,
+        bool withBackup
+    ) {
+
+        files.push_back({
+
+            path,
+            "",
+            incoming,
+            false
+        });
+
+        if (withBackup) {
+
+            files.push_back({
+
+                path + ".bak",
+                "",
+                incoming,
+                false
+            });
+        }
+    }
+
+    inline bool allowedPath(
+        const std::string& path
+    ) {
+
+        return
+
+            path ==
+                "/data/gamelist/library.json" ||
+
+            path ==
+                "/data/gamelist/library.json.bak" ||
+
+            path ==
+                "/data/gamelist/player_data.json" ||
+
+            path ==
+                "/data/gamelist/player_data.json.bak" ||
+
+            path ==
+                "/data/gamelist/achievements.json" ||
+
+            path ==
+                "/data/gamelist/progression.json" ||
+
+            path ==
+                "/data/gamelist/progression.json.bak";
+    }
+
+    inline bool verifyOriginals(
+        const std::vector<File>& files
+    ) {
+
+        for (const auto& file : files) {
+
+            if (file.existed) {
+
+                std::string check;
+
+                if (!Lib::Store::readFile(
+                    file.path, check
+                ) || check != file.previous) {
+
+                    return false;
+                }
+
+            } else {
+
+                errno = 0;
+
+                if (access(
+                    file.path.c_str(), F_OK
+                ) == 0 || errno != ENOENT) {
+
+                    return false;
+                }
+            }
         }
 
         return true;
@@ -156,12 +252,27 @@ namespace RestoreV1 {
         const std::string progressionPath =
             "/data/gamelist/progression.json";
 
+        const std::string journalPath =
+            "/data/gamelist/restore_pending.json";
+
         if (libraryPath.empty() ||
             !library.writable ||
             !app.playerReady) {
 
             app.settings.message =
                 "Сохранения недоступны";
+
+            return false;
+        }
+
+        errno = 0;
+
+        if (access(
+            journalPath.c_str(), F_OK
+        ) == 0 || errno != ENOENT) {
+
+            app.settings.message =
+                "Обнаружен незавершённый импорт";
 
             return false;
         }
@@ -215,43 +326,60 @@ namespace RestoreV1 {
                 return false;
             }
 
-            files.push_back({
+            Lib::Json progression;
 
-                libraryPath,
-                "",
-                pending.at("library").dump(2),
-                false
-            });
+            if (pending.contains("progression")) {
 
-            files.push_back({
+                progression =
+                    pending.at("progression");
 
-                playerPath,
-                "",
-                pending.at("player").dump(2),
-                false
-            });
-
-            files.push_back({
-
-                achievementsPath,
-                "",
-                pending.at("achievements").dump(2),
-                false
-            });
-
-            if (pending.contains("progression") &&
-                validateProgression(
-                    pending.at("progression")
+                if (!validateProgression(
+                    progression
                 )) {
 
-                files.push_back({
+                    app.settings.message =
+                        "Повреждены данные XP";
 
-                    progressionPath,
-                    "",
-                    pending.at("progression").dump(2),
-                    false
-                });
+                    return false;
+                }
+
+            } else {
+
+                progression = {
+
+                    {"version", 1},
+                    {"xp", 0},
+                    {"rewarded", Lib::Json::array()}
+                };
             }
+
+            addFile(
+                files,
+                libraryPath,
+                pending.at("library").dump(2),
+                true
+            );
+
+            addFile(
+                files,
+                playerPath,
+                pending.at("player").dump(2),
+                true
+            );
+
+            addFile(
+                files,
+                achievementsPath,
+                pending.at("achievements").dump(2),
+                false
+            );
+
+            addFile(
+                files,
+                progressionPath,
+                progression.dump(2),
+                true
+            );
 
         } catch (...) {
 
@@ -261,11 +389,10 @@ namespace RestoreV1 {
             return false;
         }
 
-        // Preserve current files before writing.
-
         for (auto& file : files) {
 
-            if (!snapshot(file)) {
+            if (!allowedPath(file.path) ||
+                !snapshot(file)) {
 
                 app.settings.message =
                     "Не удалось сохранить оригиналы";
@@ -274,15 +401,12 @@ namespace RestoreV1 {
             }
         }
 
-        // Save recovery journal.
-
-        const std::string journalPath =
-            "/data/gamelist/restore_pending.json";
-
         Lib::Json journal;
 
         journal["version"] = 1;
-        journal["files"] = Lib::Json::array();
+
+        journal["files"] =
+            Lib::Json::array();
 
         for (const auto& file : files) {
 
@@ -294,9 +418,21 @@ namespace RestoreV1 {
             });
         }
 
+        std::string journalData =
+            journal.dump();
+
+        if (journalData.size() >
+            16 * 1024 * 1024) {
+
+            app.settings.message =
+                "Журнал восстановления слишком большой";
+
+            return false;
+        }
+
         if (!Lib::Store::writeAtomic(
             journalPath,
-            journal.dump(2)
+            journalData
         )) {
 
             app.settings.message =
@@ -304,8 +440,6 @@ namespace RestoreV1 {
 
             return false;
         }
-
-        // Replace files only after validation.
 
         bool written = true;
 
@@ -315,6 +449,16 @@ namespace RestoreV1 {
                 file.path,
                 file.incoming
             )) {
+
+                written = false;
+                break;
+            }
+
+            std::string check;
+
+            if (!Lib::Store::readFile(
+                file.path, check
+            ) || check != file.incoming) {
 
                 written = false;
                 break;
@@ -342,11 +486,20 @@ namespace RestoreV1 {
 
         if (!written || !loaded) {
 
-            bool recovered = rollback(files);
+            bool recovered =
+                rollback(files);
 
-            bool a = library.load(libraryPath);
+            recovered =
+                recovered &&
+                verifyOriginals(files);
 
-            bool b = app.player.load(playerPath);
+            bool a = library.load(
+                libraryPath
+            );
+
+            bool b = app.player.load(
+                playerPath
+            );
 
             bool c = achievements.load(
                 achievementsPath
@@ -357,9 +510,17 @@ namespace RestoreV1 {
 
             if (recovered) {
 
-                unlink(journalPath.c_str());
+                errno = 0;
 
-            } else {
+                if (unlink(
+                    journalPath.c_str()
+                ) != 0 && errno != ENOENT) {
+
+                    recovered = false;
+                }
+            }
+
+            if (!recovered) {
 
                 app.ready = false;
                 app.playerReady = false;
@@ -379,7 +540,9 @@ namespace RestoreV1 {
             return false;
         }
 
-        if (unlink(journalPath.c_str()) != 0) {
+        if (unlink(
+            journalPath.c_str()
+        ) != 0) {
 
             app.ready = false;
             app.playerReady = false;
@@ -403,6 +566,10 @@ namespace RestoreV1 {
 
         cache.setPerformanceMode(
             library.settings.performanceMode
+        );
+
+        app.applyAnimationSettings(
+            library
         );
 
         app.settings.message =
@@ -444,7 +611,7 @@ namespace RestoreV1 {
 
             if (!items.is_array() ||
                 items.size() < 3 ||
-                items.size() > 4)
+                items.size() > 7)
                 return false;
 
             std::vector<File> files;
@@ -458,26 +625,14 @@ namespace RestoreV1 {
                         std::string
                     >();
 
-                if (
-                    file.path !=
-                        "/data/gamelist/library.json" &&
-
-                    file.path !=
-                        "/data/gamelist/player_data.json" &&
-
-                    file.path !=
-                        "/data/gamelist/achievements.json" &&
-
-                    file.path !=
-                        "/data/gamelist/progression.json"
-                ) {
+                if (!allowedPath(file.path))
                     return false;
-                }
 
                 if (!item.contains("existed") ||
                     !item["existed"].is_boolean() ||
                     !item.contains("previous") ||
                     !item["previous"].is_string()) {
+
                     return false;
                 }
 
@@ -487,7 +642,9 @@ namespace RestoreV1 {
                 file.previous =
                     item["previous"].get<std::string>();
 
-                for (const auto& existing : files) {
+                for (const auto& existing :
+                     files) {
+
                     if (existing.path == file.path)
                         return false;
                 }
@@ -498,38 +655,19 @@ namespace RestoreV1 {
             if (!rollback(files))
                 return false;
 
-            for (const auto& file : files) {
-
-                if (file.existed) {
-
-                    std::string check;
-
-                    if (!Lib::Store::readFile(
-                        file.path, check
-                    ) || check != file.previous) {
-                        return false;
-                    }
-
-                } else {
-
-                    errno = 0;
-
-                    if (access(
-                        file.path.c_str(), F_OK
-                    ) == 0 || errno != ENOENT) {
-                        return false;
-                    }
-                }
-            }
+            if (!verifyOriginals(files))
+                return false;
 
             if (unlink(path.c_str()) != 0 &&
                 errno != ENOENT) {
+
                 return false;
             }
 
             return true;
 
         } catch (...) {
+
             return false;
         }
     }
