@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "rules": {
+    "preserve_game_ids": true,
+    "native_ps4_only": true,
+    "standalone_games_only": true,
+    "require_release_confirmation": true
+  },
+  "overrides": {}
+}
