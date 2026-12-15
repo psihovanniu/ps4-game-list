@@ -60,6 +60,19 @@ namespace SettingsV1 {
             : "Выключено";
     }
 
+    inline const char* animationValue(
+        const Lib::Store& library
+    ) {
+
+        if (!library.settings.animations)
+            return "Выключено";
+
+        if (library.settings.performanceMode)
+            return "Приостановлено";
+
+        return "Включено";
+    }
+
     inline void drawRow(
         Scene2D& scene,
         Renderer::Rectangle r,
@@ -347,7 +360,8 @@ namespace SettingsV1 {
         const std::string values[ActionCount] = {
 
             theme.name,
-            toggle(design.animations),
+
+            animationValue(library),
 
             toggle(
                 library.settings.performanceMode
@@ -361,7 +375,7 @@ namespace SettingsV1 {
             "Выбрать копию",
             "Экспорт",
             "Импорт",
-            "PS4 Library 1.0"
+            "PS4 Library 1.1"
         };
 
         const int positions[ActionCount] = {
