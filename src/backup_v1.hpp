@@ -6,6 +6,7 @@
 #include <ctime>
 #include <cerrno>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "library.hpp"
 #include "player_data.hpp"
@@ -82,6 +83,17 @@ namespace BackupV1 {
                 id < SLOT_COUNT;
         }
 
+        static bool missing(
+            const std::string& path
+        ) {
+
+            errno = 0;
+
+            return access(
+                path.c_str(), F_OK
+            ) != 0 && errno == ENOENT;
+        }
+
         static bool validAchievements(
             const Json& data
         ) {
@@ -105,31 +117,103 @@ namespace BackupV1 {
             const Json& data
         ) {
 
-            if (!data.is_object())
-                return false;
+            try {
 
-            if (data.value("version", 0) != 1)
-                return false;
-
-            if (!data.contains("xp") ||
-                !data["xp"].is_number_integer())
-                return false;
-
-            int xp = data["xp"].get<int>();
-
-            if (xp < 0 || xp > 100000000)
-                return false;
-
-            if (!data.contains("rewarded") ||
-                !data["rewarded"].is_array())
-                return false;
-
-            for (const auto& item :
-                 data["rewarded"]) {
-
-                if (!item.is_string())
+                if (!data.is_object())
                     return false;
+
+                if (!data.contains("version") ||
+                    !data["version"].is_number_integer() ||
+                    data["version"] != 1)
+                    return false;
+
+                if (!data.contains("xp") ||
+                    !data["xp"].is_number_integer())
+                    return false;
+
+                if (data["xp"] < 0 ||
+                    data["xp"] > 100000000)
+                    return false;
+
+                if (!data.contains("rewarded") ||
+                    !data["rewarded"].is_array())
+                    return false;
+
+                for (const auto& item :
+                     data["rewarded"]) {
+
+                    if (!item.is_string())
+                        return false;
+                }
+
+                return true;
+
+            } catch (...) {
+
+                return false;
             }
+        }
+
+        static bool readProgression(
+            const std::string& path,
+            Json& result
+        ) {
+
+            std::string text;
+
+            if (!Lib::Store::readFile(
+                path, text
+            ))
+                return false;
+
+            try {
+
+                Json parsed =
+                    Json::parse(text);
+
+                if (!validProgression(parsed))
+                    return false;
+
+                result = parsed;
+
+                return true;
+
+            } catch (...) {
+
+                return false;
+            }
+        }
+
+        static bool collectProgression(
+            Json& result
+        ) {
+
+            const std::string path =
+                ROOT + "progression.json";
+
+            const std::string backup =
+                path + ".bak";
+
+            if (readProgression(
+                path, result
+            ))
+                return true;
+
+            if (readProgression(
+                backup, result
+            ))
+                return true;
+
+            if (!missing(path) ||
+                !missing(backup))
+                return false;
+
+            result = {
+
+                {"version", 1},
+                {"xp", 0},
+                {"rewarded", Json::array()}
+            };
 
             return true;
         }
@@ -235,36 +319,23 @@ namespace BackupV1 {
                     achievements =
                         Json::parse(text);
 
+                    if (!validAchievements(
+                        achievements
+                    ))
+                        return false;
+
                 } else {
 
-                    errno = 0;
-
-                    if (access(
-                        path.c_str(), F_OK
-                    ) == 0 ||
-                        errno != ENOENT)
+                    if (!missing(path))
                         return false;
                 }
 
-                Json progression = {
+                Json progression;
 
-                    {"version", 1},
-                    {"xp", 0},
-                    {"rewarded", Json::array()}
-                };
-
-                path = ROOT + "progression.json";
-
-                if (Lib::Store::readFile(
-                    path, text
-                )) {
-
-                    auto parsed =
-                        Json::parse(text);
-
-                    if (validProgression(parsed))
-                        progression = parsed;
-                }
+                if (!collectProgression(
+                    progression
+                ))
+                    return false;
 
                 result = {
 
