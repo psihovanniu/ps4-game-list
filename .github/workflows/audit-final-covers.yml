@@ -1,0 +1,128 @@
+name: Audit PS4 Final Covers 1.1
+
+on:
+  workflow_dispatch:
+    inputs:
+      catalog_run_id:
+        description: "Final catalog run ID"
+        required: true
+        default: "49433377015"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ps4-final-cover-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install Pillow
+
+      - name: Restore covers
+        uses: actions/cache/restore@v4
+        with:
+          path: covers_v1/
+          key: ps4-v1-covers-ready-${{ github.run_id }}
+          restore-keys: |
+            ps4-v1-covers-ready-
+          fail-on-cache-miss: true
+
+      - name: Download final catalog
+        uses: actions/download-artifact@v4
+        with:
+          name: PS4-Library-1.1-Final-Catalog
+          run-id: ${{ inputs.catalog_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: catalog/
+
+      - name: Download cover validation
+        uses: actions/download-artifact@v4
+        with:
+          name: PS4-Library-1.1-Validation
+          run-id: 49428144140
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: validation/
+
+      - name: Prepare files
+        run: |
+          cp catalog/games_final.json .
+          cp validation/cover_validation.json .
+
+          test -s games_final.json
+          test -s cover_validation.json
+          test -d covers_v1
+
+      - name: Check audit script
+        run: |
+          python -m py_compile scripts/audit_final_covers.py
+
+      - name: Generate comparison sheets
+        run: |
+          python -u scripts/audit_final_covers.py
+
+      - name: Create summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          path = Path(
+              "final_cover_audit/audit_summary.json"
+          )
+
+          if not path.exists():
+              print("Audit summary unavailable")
+              raise SystemExit(0)
+
+          report = json.loads(
+              path.read_text(encoding="utf-8")
+          )
+
+          lines = [
+              "# PS4 Library 1.1",
+              "## Final cover audit",
+              ""
+          ]
+
+          for key, value in report.items():
+              lines.append(f"- {key}: {value}")
+
+          summary = "\n".join(lines)
+
+          print(summary)
+
+          with open(
+              os.environ["GITHUB_STEP_SUMMARY"],
+              "a",
+              encoding="utf-8"
+          ) as file:
+              file.write(summary)
+          PY
+
+      - name: Upload cover audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Library-1.1-Cover-Audit
+          path: final_cover_audit/
+          if-no-files-found: warn
+          retention-days: 30
