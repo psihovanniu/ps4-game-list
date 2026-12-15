@@ -8,6 +8,7 @@
 #include <random>
 #include <cmath>
 #include <ctime>
+#include <deque>
 
 #include "catalog.hpp"
 #include "library.hpp"
@@ -43,7 +44,10 @@ namespace RecommendationsV1 {
             )
         };
 
-        int lastRandomId = 0;
+        std::deque<int> recentRandom;
+
+        static constexpr size_t
+            RANDOM_HISTORY_LIMIT = 20;
 
         static float weight(
             const Lib::Entry& entry,
@@ -175,6 +179,41 @@ namespace RecommendationsV1 {
                 : 0.0f;
         }
 
+        bool wasRecentlySelected(
+            int gameId
+        ) const {
+
+            return std::find(
+                recentRandom.begin(),
+                recentRandom.end(),
+                gameId
+            ) != recentRandom.end();
+        }
+
+        void rememberRandom(int gameId) {
+
+            recentRandom.erase(
+                std::remove(
+                    recentRandom.begin(),
+                    recentRandom.end(),
+                    gameId
+                ),
+                recentRandom.end()
+            );
+
+            recentRandom.push_back(
+                gameId
+            );
+
+            while (
+                recentRandom.size() >
+                RANDOM_HISTORY_LIMIT
+            ) {
+
+                recentRandom.pop_front();
+            }
+        }
+
     public:
 
         void rebuild(
@@ -190,8 +229,6 @@ namespace RecommendationsV1 {
             candidates.reserve(
                 database.count()
             );
-
-            // Learn player preferences.
 
             for (const auto& game :
                  database.all()) {
@@ -226,8 +263,6 @@ namespace RecommendationsV1 {
                     value * 0.35f
                 );
             }
-
-            // Rank available games.
 
             for (const auto& game :
                  database.all()) {
@@ -372,8 +407,12 @@ namespace RecommendationsV1 {
         ) {
 
             std::vector<
-                const Catalog::Game*
-            > pool;
+                const Candidate*
+            > eligible;
+
+            eligible.reserve(
+                candidates.size()
+            );
 
             for (const auto& item :
                  candidates) {
@@ -385,47 +424,106 @@ namespace RecommendationsV1 {
                     !item.game->isHorror)
                     continue;
 
-                pool.push_back(item.game);
+                eligible.push_back(
+                    &item
+                );
+            }
 
-                if (pool.size() >= 40)
-                    break;
+            if (eligible.empty())
+                return nullptr;
+
+            std::vector<
+                const Candidate*
+            > pool;
+
+            pool.reserve(
+                eligible.size()
+            );
+
+            for (const auto* item :
+                 eligible) {
+
+                if (!wasRecentlySelected(
+                    item->game->id
+                )) {
+
+                    pool.push_back(item);
+                }
+            }
+
+            // If all eligible games were
+            // shown, allow older results.
+
+            if (pool.empty()) {
+
+                int lastId =
+                    recentRandom.empty()
+
+                    ? 0
+
+                    : recentRandom.back();
+
+                for (const auto* item :
+                     eligible) {
+
+                    if (
+                        eligible.size() == 1 ||
+                        item->game->id != lastId
+                    ) {
+
+                        pool.push_back(item);
+                    }
+                }
             }
 
             if (pool.empty())
                 return nullptr;
 
-            if (pool.size() > 1) {
+            float bestScore =
+                pool.front()->score;
 
-                pool.erase(
+            std::vector<double> weights;
 
-                    std::remove_if(
-                        pool.begin(),
-                        pool.end(),
+            weights.reserve(
+                pool.size()
+            );
 
-                        [this](
-                            const Catalog::Game* game
-                        ) {
+            for (const auto* item :
+                 pool) {
 
-                            return game->id ==
-                                   lastRandomId;
-                        }
-                    ),
+                float difference =
+                    std::clamp(
+                        item->score - bestScore,
+                        -40.0f,
+                        0.0f
+                    );
 
-                    pool.end()
+                double probability =
+                    0.25 + 0.75 *
+                    std::exp(
+                        difference / 12.0
+                    );
+
+                weights.push_back(
+                    probability
                 );
             }
 
-            std::uniform_int_distribution<
+            std::discrete_distribution<
                 size_t
             > distribution(
-                0,
-                pool.size() - 1
+                weights.begin(),
+                weights.end()
             );
 
             const auto* result =
-                pool[distribution(generator)];
+                pool[
+                    distribution(generator)
+                ]->game;
 
-            lastRandomId = result->id;
+            rememberRandom(
+                result->id
+            );
 
             return result;
         }
@@ -440,8 +538,7 @@ namespace RecommendationsV1 {
             genres.clear();
             tags.clear();
             candidates.clear();
-
-            lastRandomId = 0;
+            recentRandom.clear();
         }
     };
 }
