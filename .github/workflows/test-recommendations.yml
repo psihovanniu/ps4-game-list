@@ -1,0 +1,38 @@
+name: Test PS4 Recommendations
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            g++ nlohmann-json3-dev
+
+      - name: Compile tests
+        run: |
+          g++ \
+            -std=c++17 \
+            -O2 \
+            -Wall \
+            -Wextra \
+            -I src \
+            -I /usr/include/nlohmann \
+            tests/test_recommendations.cpp \
+            -o tests/test_recommendations
+
+      - name: Run tests
+        run: |
+          ./tests/test_recommendations
