@@ -4,6 +4,7 @@
 #include <vector>
 #include <algorithm>
 #include <unordered_set>
+#include <unordered_map>
 #include <cmath>
 
 #include "catalog.hpp"
@@ -153,6 +154,8 @@ namespace CatalogV1 {
 
         std::string result;
 
+        result.reserve(text.size());
+
         bool space = false;
 
         for (unsigned char c : text) {
@@ -213,22 +216,32 @@ namespace CatalogV1 {
         return result;
     }
 
-    inline bool matchesQuery(
-        const Catalog::Game& game,
-        const std::vector<std::string>& tokens
+    inline std::string buildSearchText(
+        const Catalog::Game& game
     ) {
-
-        if (tokens.empty())
-            return true;
 
         std::string text =
             searchKey(game.name);
 
-        for (const auto& genre : game.genres)
-            text += " " + searchKey(genre);
+        for (const auto& genre : game.genres) {
 
-        for (const auto& tag : game.tags)
-            text += " " + searchKey(tag);
+            text += ' ';
+            text += searchKey(genre);
+        }
+
+        for (const auto& tag : game.tags) {
+
+            text += ' ';
+            text += searchKey(tag);
+        }
+
+        return text;
+    }
+
+    inline bool matchesSearchText(
+        const std::string& text,
+        const std::vector<std::string>& tokens
+    ) {
 
         for (const auto& token : tokens) {
 
@@ -238,6 +251,20 @@ namespace CatalogV1 {
         }
 
         return true;
+    }
+
+    inline bool matchesQuery(
+        const Catalog::Game& game,
+        const std::vector<std::string>& tokens
+    ) {
+
+        if (tokens.empty())
+            return true;
+
+        return matchesSearchText(
+            buildSearchText(game),
+            tokens
+        );
     }
 
     inline bool matchesGenres(
@@ -279,7 +306,51 @@ namespace CatalogV1 {
         return matched > 0;
     }
 
+    struct SearchEntry {
+
+        std::string text;
+
+        std::vector<std::string> genres;
+    };
+
     class State {
+
+        std::unordered_map<
+            int, SearchEntry
+        > searchIndex;
+
+        bool matchesIndexedGenres(
+            const SearchEntry& entry,
+            const std::vector<std::string>& wanted
+        ) const {
+
+            if (wanted.empty())
+                return true;
+
+            int matched = 0;
+
+            for (const auto& key : wanted) {
+
+                if (std::find(
+                    entry.genres.begin(),
+                    entry.genres.end(),
+                    key
+                ) != entry.genres.end()) {
+
+                    matched++;
+                }
+            }
+
+            if (filters.allGenres) {
+
+                return matched ==
+                    static_cast<int>(
+                        wanted.size()
+                    );
+            }
+
+            return matched > 0;
+        }
 
     public:
 
@@ -305,6 +376,12 @@ namespace CatalogV1 {
 
             genres.clear();
 
+            searchIndex.clear();
+
+            searchIndex.reserve(
+                database.count()
+            );
+
             minYear = 0;
             maxYear = 0;
 
@@ -312,6 +389,24 @@ namespace CatalogV1 {
 
             for (const auto& game :
                  database.all()) {
+
+                auto& indexed =
+                    searchIndex[game.id];
+
+                indexed.text =
+                    buildSearchText(game);
+
+                indexed.genres.reserve(
+                    game.genres.size()
+                );
+
+                for (const auto& genre :
+                     game.genres) {
+
+                    indexed.genres.push_back(
+                        Catalog::normalize(genre)
+                    );
+                }
 
                 if (game.year > 0) {
 
@@ -369,6 +464,24 @@ namespace CatalogV1 {
 
             auto tokens = words(filters.query);
 
+            std::vector<std::string> wanted;
+
+            wanted.reserve(
+                filters.genres.size()
+            );
+
+            for (const auto& genre :
+                 filters.genres) {
+
+                wanted.push_back(
+                    Catalog::normalize(genre)
+                );
+            }
+
+            bool needsSearch =
+                !tokens.empty() ||
+                !wanted.empty();
+
             for (const auto& game :
                  database.all()) {
 
@@ -391,26 +504,60 @@ namespace CatalogV1 {
                         filters.minimumRating))
                     continue;
 
-                if (!matchesQuery(game, tokens))
-                    continue;
+                if (needsSearch) {
 
-                if (!matchesGenres(game, filters))
-                    continue;
+                    auto it =
+                        searchIndex.find(game.id);
 
-                auto entry =
-                    library.get(game.id);
+                    if (it != searchIndex.end()) {
 
-                if (filters.status >= 0 &&
-                    entry.status != filters.status)
-                    continue;
+                        if (!matchesSearchText(
+                            it->second.text,
+                            tokens
+                        ))
+                            continue;
 
-                if (filters.favoritesOnly &&
-                    !entry.favorite)
-                    continue;
+                        if (!matchesIndexedGenres(
+                            it->second,
+                            wanted
+                        ))
+                            continue;
 
-                if (filters.unratedOnly &&
-                    entry.rating > 0)
-                    continue;
+                    } else {
+
+                        if (!matchesQuery(
+                            game, tokens
+                        ))
+                            continue;
+
+                        if (!matchesGenres(
+                            game, filters
+                        ))
+                            continue;
+                    }
+                }
+
+                if (
+                    filters.status >= 0 ||
+                    filters.favoritesOnly ||
+                    filters.unratedOnly
+                ) {
+
+                    auto entry =
+                        library.get(game.id);
+
+                    if (filters.status >= 0 &&
+                        entry.status != filters.status)
+                        continue;
+
+                    if (filters.favoritesOnly &&
+                        !entry.favorite)
+                        continue;
+
+                    if (filters.unratedOnly &&
+                        entry.rating > 0)
+                        continue;
+                }
 
                 games.push_back(&game);
             }
