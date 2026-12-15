@@ -261,7 +261,6 @@ namespace InputSettingsV1 {
             case SettingsV1::Theme: {
 
                 int next =
-
                     (
                         app.design.theme +
                         direction +
@@ -288,41 +287,45 @@ namespace InputSettingsV1 {
 
             case SettingsV1::Animations:
 
-                app.design.animations =
-                    !app.design.animations;
-
                 library.settings.animations =
-                    app.design.animations;
-
-                if (!app.design.animations) {
-
-                    app.design.pageTransition
-                        .reset(1.0f);
-
-                    app.design.selection
-                        .reset(1.0f);
-
-                    app.design.sidebarTransition
-                        .reset(1.0f);
-                }
+                    !library.settings.animations;
 
                 if (!saveSettings(
                     app, library
                 )) {
 
                     library.settings = previous;
-                    app.design.animations =
-                        previous.animations;
+
+                    app.applyAnimationSettings(
+                        library
+                    );
 
                     return true;
                 }
 
-                message(
-                    app,
-                    app.design.animations
-                        ? "Анимации включены"
-                        : "Анимации выключены"
+                app.applyAnimationSettings(
+                    library
                 );
+
+                if (
+                    library.settings.performanceMode &&
+                    library.settings.animations
+                ) {
+
+                    message(
+                        app,
+                        "Анимации включатся после отключения режима производительности"
+                    );
+
+                } else {
+
+                    message(
+                        app,
+                        library.settings.animations
+                            ? "Анимации включены"
+                            : "Анимации выключены"
+                    );
+                }
 
                 return true;
 
@@ -342,6 +345,17 @@ namespace InputSettingsV1 {
 
                 cache.setPerformanceMode(
                     library.settings.performanceMode
+                );
+
+                app.applyAnimationSettings(
+                    library
+                );
+
+                message(
+                    app,
+                    library.settings.performanceMode
+                        ? "Режим производительности включён"
+                        : "Режим производительности выключен"
                 );
 
                 return true;
@@ -410,7 +424,7 @@ namespace InputSettingsV1 {
 
                 message(
                     app,
-                    "PS4 Library 1.0 | OpenOrbis"
+                    "PS4 Library 1.1 | OpenOrbis"
                 );
 
                 return true;
@@ -559,13 +573,10 @@ namespace InputSettingsV1 {
                 if (slot.valid) {
 
                     value =
-
                         HistoryV1::formatDate(
                             slot.timestamp
                         ) +
-
                         " | Игр: " +
-
                         std::to_string(
                             slot.games
                         );
