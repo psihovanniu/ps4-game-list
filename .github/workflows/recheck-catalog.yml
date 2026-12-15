@@ -1,0 +1,140 @@
+name: Recheck PS4 Catalog 1.1
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ps4-catalog-recheck
+  cancel-in-progress: false
+
+jobs:
+  recheck:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install requests Pillow
+
+      - name: Restore original catalog
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+            new_game_ids.json
+            genre_report.json
+          key: ps4-v1-catalog-ready-${{ github.run_id }}
+          restore-keys: |
+            ps4-v1-catalog-ready-
+          fail-on-cache-miss: true
+
+      - name: Download previous validation
+        uses: actions/download-artifact@v4
+        with:
+          name: PS4-Library-1.1-Validation
+          run-id: 49428144140
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: validation/
+
+      - name: Prepare validation files
+        run: |
+          cp validation/games_verified.json .
+          cp validation/catalog_validation.json .
+
+          test -s games.json
+          test -s games_verified.json
+          test -s catalog_validation.json
+
+      - name: Check Python script
+        run: |
+          python -m py_compile scripts/recheck_catalog.py
+
+      - name: Recheck rejected games
+        env:
+          RAWG_KEY: ${{ secrets.RAWG_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          test -n "$RAWG_KEY"
+          python -u scripts/recheck_catalog.py
+
+      - name: Create summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          path = Path("catalog_recheck_report.json")
+
+          if not path.exists():
+              print("Report unavailable")
+              raise SystemExit(0)
+
+          report = json.loads(
+              path.read_text(encoding="utf-8")
+          )
+
+          lines = [
+              "# PS4 Library 1.1",
+              "## Catalog recheck",
+              ""
+          ]
+
+          for key in [
+              "original",
+              "previously_verified",
+              "recovered",
+              "verified_total",
+              "pending_review",
+              "minutes"
+          ]:
+              lines.append(
+                  f"- {key}: {report.get(key)}"
+              )
+
+          lines.append("")
+          lines.append("## Review reasons")
+
+          for reason, count in report.get(
+              "reasons", {}
+          ).items():
+              lines.append(f"- {reason}: {count}")
+
+          summary = "\n".join(lines)
+
+          print(summary)
+
+          with open(
+              os.environ["GITHUB_STEP_SUMMARY"],
+              "a",
+              encoding="utf-8"
+          ) as file:
+              file.write(summary)
+          PY
+
+      - name: Upload recheck results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Library-1.1-Rechecked
+          path: |
+            games_rechecked.json
+            games_pending_review.json
+            catalog_recheck_report.json
+          if-no-files-found: warn
+          retention-days: 30
