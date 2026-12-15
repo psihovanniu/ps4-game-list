@@ -62,6 +62,24 @@ namespace AppV1 {
 
         std::string error;
 
+        void applyAnimationSettings(
+            const Lib::Store& store
+        ) {
+
+            design.animations =
+                store.settings.animations &&
+                !store.settings.performanceMode;
+
+            if (!design.animations) {
+
+                design.selection.reset(1.0f);
+
+                design.pageTransition.reset(1.0f);
+
+                design.sidebarTransition.reset(1.0f);
+            }
+        }
+
         void refreshHome(
             const Catalog::Database& database,
             const Lib::Store& store
@@ -105,6 +123,8 @@ namespace AppV1 {
             const Lib::Store& store,
             const Recommendations::Statistics& stats
         ) {
+
+            applyAnimationSettings(store);
 
             recommendations.rebuild(
                 database,
@@ -179,11 +199,11 @@ namespace AppV1 {
                 Design::THEME_COUNT - 1
             );
 
-            design.animations =
-                !store.settings.performanceMode;
+            applyAnimationSettings(store);
 
             design.selection.reset(1.0f);
             design.pageTransition.reset(1.0f);
+            design.sidebarTransition.reset(1.0f);
 
             catalog.init(database);
 
