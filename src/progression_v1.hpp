@@ -176,16 +176,12 @@ namespace ProgressionV1 {
 
             std::string text;
 
-            // Load the primary save.
-
             if (Lib::Store::readFile(
                 path, text
             ) && decode(text)) {
 
                 return true;
             }
-
-            // Recover from a valid backup.
 
             if (Lib::Store::readFile(
                 path + ".bak", text
@@ -202,9 +198,6 @@ namespace ProgressionV1 {
 
                 return true;
             }
-
-            // Start fresh only when both
-            // save files are missing.
 
             errno = 0;
 
@@ -232,9 +225,6 @@ namespace ProgressionV1 {
 
                 return true;
             }
-
-            // Never overwrite corrupted saves
-            // with an empty progression state.
 
             return false;
         }
@@ -340,6 +330,57 @@ namespace ProgressionV1 {
         }
     };
 
+    inline bool synchronizeDates(
+        AppV1::State& app,
+        const Achievements::Store& achievements,
+        const Recommendations::Statistics& stats
+    ) {
+
+        std::vector<std::string> missing;
+
+        for (const auto& trophy :
+             stats.achievements) {
+
+            if (!achievements.has(
+                trophy.name
+            ))
+                continue;
+
+            auto it =
+                app.player.achievementDates.find(
+                    trophy.name
+                );
+
+            if (it ==
+                app.player.achievementDates.end()) {
+
+                missing.push_back(
+                    trophy.name
+                );
+            }
+        }
+
+        if (missing.empty())
+            return true;
+
+        auto previous =
+            app.player.encode();
+
+        for (const auto& name : missing) {
+
+            app.player.achievement(name);
+        }
+
+        if (!app.savePlayer()) {
+
+            app.player.decode(previous);
+
+            return false;
+        }
+
+        return true;
+    }
+
     inline bool update(
         AppV1::State& app,
         State& progression,
@@ -370,33 +411,20 @@ namespace ProgressionV1 {
             return false;
         }
 
-        bool datesSaved = true;
+        bool datesSaved =
+            synchronizeDates(
+                app,
+                achievements,
+                stats
+            );
 
-        if (!earned.empty()) {
+        if (!datesSaved) {
 
-            auto previous =
-                app.player.encode();
-
-            for (const auto& trophy :
-                 earned) {
-
-                app.player.achievement(
-                    trophy.name
-                );
-            }
-
-            if (!app.savePlayer()) {
-
-                app.player.decode(previous);
-
-                datesSaved = false;
-
-                notifications.push(
-                    Notifications::Error,
-                    "Ошибка сохранения",
-                    "Не удалось записать даты трофеев"
-                );
-            }
+            notifications.push(
+                Notifications::Error,
+                "Ошибка сохранения",
+                "Не удалось записать даты трофеев"
+            );
         }
 
         bool xpSaved =
