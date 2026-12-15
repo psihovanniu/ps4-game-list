@@ -1,0 +1,232 @@
+name: Validate PS4 Library 1.1
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Режим проверки"
+        required: true
+        default: "full"
+        type: choice
+        options:
+          - full
+          - catalog
+          - covers
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ps4-validation-v1
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install requests Pillow
+
+      - name: Restore expanded catalog
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+            new_game_ids.json
+            genre_report.json
+          key: ps4-v1-catalog-ready-${{ github.run_id }}
+          restore-keys: |
+            ps4-v1-catalog-ready-
+          fail-on-cache-miss: true
+
+      - name: Restore final covers
+        uses: actions/cache/restore@v4
+        with:
+          path: covers_v1/
+          key: ps4-v1-covers-ready-${{ github.run_id }}
+          restore-keys: |
+            ps4-v1-covers-ready-
+          fail-on-cache-miss: true
+
+      - name: Verify restored assets
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          data = json.loads(
+              Path("games.json").read_text(
+                  encoding="utf-8"
+              )
+          )
+
+          games = (
+              data["games"]
+              if isinstance(data, dict)
+              else data
+          )
+
+          ids = [
+              int(g["id"])
+              for g in games
+          ]
+
+          assert len(games) >= 2000
+          assert len(ids) == len(set(ids))
+
+          missing = [
+              game_id
+              for game_id in ids
+              if not Path(
+                  f"covers_v1/{game_id}.jpg"
+              ).is_file()
+          ]
+
+          print("Games:", len(games))
+          print("Unique IDs:", len(set(ids)))
+          print("Missing covers:", len(missing))
+
+          if missing:
+              print("Missing IDs:", missing)
+
+          PY
+
+      - name: Check Python scripts
+        run: |
+          python -m py_compile scripts/validate_catalog.py
+          python -m py_compile scripts/validate_covers.py
+
+      - name: Validate game metadata
+        id: catalog
+        if: inputs.mode == 'full' || inputs.mode == 'catalog'
+        continue-on-error: true
+        env:
+          RAWG_KEY: ${{ secrets.RAWG_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          test -n "$RAWG_KEY"
+          python -u scripts/validate_catalog.py
+
+      - name: Validate cover uniqueness
+        id: covers
+        if: inputs.mode == 'full' || inputs.mode == 'covers'
+        continue-on-error: true
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python -u scripts/validate_covers.py
+
+      - name: Create validation summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          from pathlib import Path
+
+          lines = [
+              "# PS4 Library 1.1",
+              "## Validation results",
+              ""
+          ]
+
+          reports = [
+              (
+                  "catalog_validation.json",
+                  "Catalog"
+              ),
+              (
+                  "cover_validation.json",
+                  "Covers"
+              )
+          ]
+
+          for filename, title in reports:
+
+              path = Path(filename)
+
+              lines.append(f"### {title}")
+
+              if not path.exists():
+
+                  lines.append(
+                      "Report unavailable or skipped"
+                  )
+
+                  continue
+
+              data = json.loads(
+                  path.read_text(
+                      encoding="utf-8"
+                  )
+              )
+
+              for key, value in data.items():
+
+                  if isinstance(
+                      value,
+                      (int, float, str, bool)
+                  ):
+
+                      lines.append(
+                          f"- {key}: {value}"
+                      )
+
+              lines.append("")
+
+          summary = "\n".join(lines)
+
+          print(summary)
+
+          with open(
+              os.environ["GITHUB_STEP_SUMMARY"],
+              "a",
+              encoding="utf-8"
+          ) as file:
+
+              file.write(summary)
+
+          PY
+
+      - name: Upload validation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Library-1.1-Validation
+          path: |
+            catalog_validation.json
+            cover_validation.json
+            games_verified.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Final validation status
+        if: always()
+        env:
+          CATALOG_STATUS: ${{ steps.catalog.outcome }}
+          COVERS_STATUS: ${{ steps.covers.outcome }}
+        run: |
+          echo "Catalog: $CATALOG_STATUS"
+          echo "Covers: $COVERS_STATUS"
+
+          if [ "$CATALOG_STATUS" = "failure" ]; then
+            exit 1
+          fi
+
+          if [ "$COVERS_STATUS" = "failure" ]; then
+            exit 1
+          fi
+
+          echo "Validation completed"
