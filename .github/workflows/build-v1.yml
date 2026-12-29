@@ -1,4 +1,4 @@
-name: Build PS4 Library 1.0
+name: Build PS4 Library 1.1
 
 on:
   workflow_dispatch:
@@ -81,8 +81,10 @@ jobs:
           grep -F 'scene.FrameBufferSwap();' src/main_v1.cpp
           grep -F 'scene.SubmitFlip(frame);' src/main_v1.cpp
           grep -F 'scene.FrameWait(frame);' src/main_v1.cpp
+          grep -F 'start PS4 Library 1.1' src/main_v1.cpp
+          grep -F 'VERSION="01.11"' scripts/package_ps4.sh
 
-      - name: Compile PS4 Library 1.0
+      - name: Compile PS4 Library 1.1
         shell: bash
         run: |
           set -o pipefail
@@ -284,7 +286,7 @@ jobs:
         run: |
           bash -n scripts/package_ps4.sh
           chmod +x scripts/package_ps4.sh
-          echo "Packaging prepared for 1.0"
+          echo "Packaging prepared for 1.1"
 
       - name: Build PKG
         if: inputs.mode == 'full'
@@ -296,11 +298,11 @@ jobs:
           sha256sum -c dist/SHA256SUMS.txt
           ls -lh dist/
 
-      - name: Upload PS4 Library 1.0
+      - name: Upload PS4 Library 1.1
         if: inputs.mode == 'full' && success()
         uses: actions/upload-artifact@v4
         with:
-          name: PS4-Library-1.0-PKG
+          name: PS4-Library-1.1-PKG
           path: dist/
           compression-level: 0
           retention-days: 7
@@ -309,7 +311,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: PS4-Library-1.0-Debug
+          name: PS4-Library-1.1-Debug
           path: build/
           if-no-files-found: ignore
           retention-days: 7
