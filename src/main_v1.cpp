@@ -510,18 +510,38 @@ int main() {
 
         if (dirty > 0) {
 
+            if (frame == 0)
+                logStep("first frame draw begin");
+
             runtime.draw(
                 scene,
                 database,
                 libraryStore
             );
 
+            if (frame == 0)
+                logStep("first frame draw done");
+
             dirty--;
         }
 
+        if (frame == 0)
+            logStep("first frame flip begin");
+
         scene.SubmitFlip(frame);
+
+        if (frame == 0)
+            logStep("first frame flip submitted");
+
         scene.FrameWait(frame);
+
+        if (frame == 0)
+            logStep("first frame wait done");
+
         scene.FrameBufferSwap();
+
+        if (frame == 0)
+            logStep("first frame swap done");
 
         frame++;
     }

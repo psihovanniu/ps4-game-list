@@ -3,6 +3,9 @@
 #include <string>
 #include <vector>
 #include <cerrno>
+#include <cstdio>
+#include <ctime>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "app_v1.hpp"
@@ -10,6 +13,46 @@
 #include "input_settings_v1.hpp"
 
 namespace RestoreV1 {
+
+    inline void recoveryLog(
+        const char* message
+    ) {
+
+        FILE* file = std::fopen(
+            "/data/ps4lib_boot.log",
+            "a"
+        );
+
+        if (!file)
+            return;
+
+        std::fprintf(
+            file,
+            "[%ld] RESTORE: %s\n",
+            static_cast<long>(std::time(nullptr)),
+            message
+        );
+
+        std::fclose(file);
+    }
+
+    inline void recoveryLogCode(
+        const char* message,
+        int code
+    ) {
+
+        char buffer[160];
+
+        std::snprintf(
+            buffer,
+            sizeof(buffer),
+            "%s (%d)",
+            message,
+            code
+        );
+
+        recoveryLog(buffer);
+    }
 
     struct File {
 
@@ -587,32 +630,137 @@ namespace RestoreV1 {
 
         std::string text;
 
+        recoveryLog("recovery started");
+
         if (!Lib::Store::readFile(
             path, text
         )) {
 
+            const int readError = errno;
+
+            struct stat info{};
+
             errno = 0;
 
-            return access(
-                path.c_str(), F_OK
-            ) != 0 && errno == ENOENT;
+            if (stat(path.c_str(), &info) != 0) {
+
+                const int statError = errno;
+
+                if (statError == ENOENT) {
+
+                    recoveryLog(
+                        "journal not found; recovery not needed"
+                    );
+
+                    return true;
+                }
+
+                recoveryLogCode(
+                    "FAIL: cannot stat journal; errno",
+                    statError
+                );
+
+                recoveryLogCode(
+                    "readFile errno",
+                    readError
+                );
+
+                return false;
+            }
+
+            recoveryLogCode(
+                "readFile failed; errno",
+                readError
+            );
+
+            if (S_ISREG(info.st_mode) &&
+                info.st_size == 0) {
+
+                std::string corruptPath =
+                    path + ".corrupt";
+
+                if (access(
+                    corruptPath.c_str(), F_OK
+                ) == 0) {
+
+                    corruptPath += ".";
+
+                    corruptPath += std::to_string(
+                        static_cast<long long>(
+                            std::time(nullptr)
+                        )
+                    );
+                }
+
+                errno = 0;
+
+                if (std::rename(
+                    path.c_str(),
+                    corruptPath.c_str()
+                ) == 0) {
+
+                    recoveryLog(
+                        "empty journal quarantined; recovery not needed"
+                    );
+
+                    return true;
+                }
+
+                recoveryLogCode(
+                    "FAIL: cannot quarantine empty journal; errno",
+                    errno
+                );
+
+                return false;
+            }
+
+            recoveryLogCode(
+                "FAIL: journal exists but is unreadable; size",
+                static_cast<int>(info.st_size)
+            );
+
+            return false;
         }
+
+        recoveryLogCode(
+            "journal read; bytes",
+            static_cast<int>(text.size())
+        );
 
         try {
 
             auto journal =
                 Lib::Json::parse(text);
 
-            if (journal.value("version", 0) != 1)
+            recoveryLog("journal JSON parsed");
+
+            if (journal.value("version", 0) != 1) {
+
+                recoveryLog(
+                    "FAIL: journal version is not 1"
+                );
+
                 return false;
+            }
 
             const auto& items =
                 journal.at("files");
 
             if (!items.is_array() ||
                 items.size() < 3 ||
-                items.size() > 7)
+                items.size() > 7) {
+
+                recoveryLog(
+                    "FAIL: journal files array size/type"
+                );
+
                 return false;
+            }
+
+            recoveryLogCode(
+                "journal file count",
+                static_cast<int>(items.size())
+            );
 
             std::vector<File> files;
 
@@ -625,13 +773,23 @@ namespace RestoreV1 {
                         std::string
                     >();
 
-                if (!allowedPath(file.path))
+                if (!allowedPath(file.path)) {
+
+                    recoveryLog(
+                        "FAIL: journal contains disallowed path"
+                    );
+
                     return false;
+                }
 
                 if (!item.contains("existed") ||
                     !item["existed"].is_boolean() ||
                     !item.contains("previous") ||
                     !item["previous"].is_string()) {
+
+                    recoveryLog(
+                        "FAIL: invalid journal file fields"
+                    );
 
                     return false;
                 }
@@ -645,28 +803,67 @@ namespace RestoreV1 {
                 for (const auto& existing :
                      files) {
 
-                    if (existing.path == file.path)
+                    if (existing.path == file.path) {
+
+                        recoveryLog(
+                            "FAIL: duplicate journal path"
+                        );
+
                         return false;
+                    }
                 }
 
                 files.push_back(file);
             }
 
-            if (!rollback(files))
-                return false;
+            recoveryLog("journal validated");
 
-            if (!verifyOriginals(files))
-                return false;
+            if (!rollback(files)) {
 
-            if (unlink(path.c_str()) != 0 &&
-                errno != ENOENT) {
+                recoveryLog(
+                    "FAIL: rollback returned false"
+                );
 
                 return false;
             }
 
+            recoveryLog("rollback completed");
+
+            if (!verifyOriginals(files)) {
+
+                recoveryLog(
+                    "FAIL: original files verification failed"
+                );
+
+                return false;
+            }
+
+            recoveryLog("original files verified");
+
+            errno = 0;
+
+            if (unlink(path.c_str()) != 0 &&
+                errno != ENOENT) {
+
+                recoveryLogCode(
+                    "FAIL: cannot remove journal; errno",
+                    errno
+                );
+
+                return false;
+            }
+
+            recoveryLog(
+                "recovery completed successfully"
+            );
+
             return true;
 
         } catch (...) {
+
+            recoveryLog(
+                "FAIL: exception while parsing/recovering journal"
+            );
 
             return false;
         }
