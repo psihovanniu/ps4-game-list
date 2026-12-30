@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include "app_v1.hpp"
 #include "views_app_v1.hpp"
@@ -44,12 +45,12 @@ namespace RuntimeV1 {
             )) {
 
                 notifications.push(Notifications::Error,
-                    "Ошибка достижений", "Прогресс доступен только для чтения");
+                    Locale::get(Locale::Key::Achievement_error), Locale::get(Locale::Key::Read_only_progress));
             }
 
             if (!progression.load()) {
                 notifications.push(Notifications::Error,
-                    "Ошибка загрузки XP", "Начисление XP приостановлено");
+                    Locale::get(Locale::Key::XP_load_error), Locale::get(Locale::Key::XP_paused));
             }
 
             stats = Recommendations::calculate(

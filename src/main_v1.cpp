@@ -1,3 +1,4 @@
+#include "locales.hpp"
 #include <cstdio>
 #include <cstdint>
 #include <string>
@@ -203,7 +204,7 @@ static void showErrors() {
 
     runtime.notifications.push(
         Notifications::Error,
-        "Ошибка",
+        Locale::get(Locale::Key::Error),
         runtime.app.error
     );
 
@@ -256,7 +257,7 @@ int main() {
         return ErrorScreenV1::show(
             scene,
             "E001",
-            "Ошибка проверки клавиатуры"
+            Locale::get(Locale::Key::Keyboard_test_failed)
         );
     }
 
@@ -269,7 +270,7 @@ int main() {
         return ErrorScreenV1::show(
             scene,
             "E002",
-            "Не удалось восстановить сохранения"
+            Locale::get(Locale::Key::Recovery_failed)
         );
     }
 
@@ -284,7 +285,7 @@ int main() {
         return ErrorScreenV1::show(
             scene,
             "E003",
-            "Не удалось загрузить каталог игр"
+            Locale::get(Locale::Key::Catalog_unavailable)
         );
     }
 
@@ -299,10 +300,11 @@ int main() {
         return ErrorScreenV1::show(
             scene,
             "E004",
-            "Ошибка загрузки библиотеки"
+            Locale::get(Locale::Key::Library_unavailable)
         );
     }
 
+    Locale::set(libraryStore.settings.language);
     imageCache.setPerformanceMode(
         libraryStore.settings.performanceMode
     );
@@ -322,7 +324,7 @@ int main() {
         return ErrorScreenV1::show(
             scene,
             "E005",
-            "Не удалось подключить контроллер"
+            Locale::get(Locale::Key::Controller_unavailable)
         );
     }
 
@@ -342,7 +344,7 @@ int main() {
         return ErrorScreenV1::show(
             scene,
             "E006",
-            runtime.app.error.empty() ? "Ошибка загрузки данных профиля" : runtime.app.error
+            runtime.app.error.empty() ? Locale::get(Locale::Key::Profile_load_failed) : runtime.app.error
         );
     }
 
@@ -351,7 +353,7 @@ int main() {
     if (!runtime.app.playerReady) {
         logStep("Player data unavailable; writes disabled");
         runtime.notifications.push(Notifications::Error,
-            "Профиль недоступен", "Запись прогресса отключена");
+            Locale::get(Locale::Key::Profile_unavailable), Locale::get(Locale::Key::Progress_saving_disabled));
     }
     refreshProgress(true);
 
@@ -460,8 +462,8 @@ int main() {
 
                 runtime.notifications.push(
                     Notifications::Success,
-                    "Прогресс восстановлен",
-                    "Сохранения загружены"
+                    Locale::get(Locale::Key::Progress_restored),
+                    Locale::get(Locale::Key::Saves_loaded)
                 );
 
             } else {
@@ -477,7 +479,7 @@ int main() {
 
                 runtime.notifications.push(
                     Notifications::Error,
-                    "Ошибка восстановления",
+                    Locale::get(Locale::Key::Recovery_error),
                     runtime.app.settings.message
                 );
             }

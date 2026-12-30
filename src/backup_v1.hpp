@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -384,7 +385,7 @@ namespace BackupV1 {
             if (!validate(data)) {
 
                 errorMsg =
-                    "Некорректные данные";
+                    Locale::get(Locale::Key::Invalid_data);
 
                 return false;
             }
@@ -396,7 +397,7 @@ namespace BackupV1 {
                 16 * 1024 * 1024) {
 
                 errorMsg =
-                    "Копия слишком большая";
+                    Locale::get(Locale::Key::Backup_too_large);
 
                 return false;
             }
@@ -406,7 +407,7 @@ namespace BackupV1 {
             )) {
 
                 errorMsg =
-                    "Ошибка записи файла";
+                    Locale::get(Locale::Key::Write_failed);
 
                 return false;
             }
@@ -430,7 +431,7 @@ namespace BackupV1 {
                 !ensureDirectory()) {
 
                 errorMsg =
-                    "Слот недоступен";
+                    Locale::get(Locale::Key::Slot_unavailable);
 
                 return false;
             }
@@ -442,7 +443,7 @@ namespace BackupV1 {
             )) {
 
                 errorMsg =
-                    "Ошибка чтения данных";
+                    Locale::get(Locale::Key::Read_failed);
 
                 return false;
             }
@@ -529,7 +530,7 @@ namespace BackupV1 {
             )) {
 
                 errorMsg =
-                    "Ошибка подготовки экспорта";
+                    Locale::get(Locale::Key::Export_failed);
 
                 return false;
             }
@@ -553,7 +554,7 @@ namespace BackupV1 {
             if (!validSlot(id)) {
 
                 errorMsg =
-                    "Неверный слот";
+                    Locale::get(Locale::Key::Invalid_slot);
 
                 return false;
             }
@@ -598,7 +599,7 @@ namespace BackupV1 {
             )) {
 
                 errorMsg =
-                    "Копия отсутствует или повреждена";
+                    Locale::get(Locale::Key::Missing_or_damaged_backup);
 
                 return false;
             }
@@ -610,7 +611,7 @@ namespace BackupV1 {
             )) {
 
                 errorMsg =
-                    "Не удалось сохранить текущий прогресс";
+                    Locale::get(Locale::Key::Could_not_save_progress_15);
 
                 return false;
             }

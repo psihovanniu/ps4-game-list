@@ -2,7 +2,7 @@ name: Build PS4 Library 1.13
 
 on:
   push:
-    branches: [fix/profile-recovery]
+    branches: [fix/profile-recovery, feature/interface-languages]
   workflow_dispatch:
     inputs:
       mode:
@@ -146,7 +146,7 @@ jobs:
           ls -lh build/
 
       - name: Restore expanded catalog
-        if: (github.event_name == 'push' || inputs.mode == 'full')
+        if: ((github.event_name == 'push' && github.ref_name == 'fix/profile-recovery') || inputs.mode == 'full')
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -160,7 +160,7 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Restore final covers
-        if: (github.event_name == 'push' || inputs.mode == 'full')
+        if: ((github.event_name == 'push' && github.ref_name == 'fix/profile-recovery') || inputs.mode == 'full')
         uses: actions/cache/restore@v4
         with:
           path: covers_v1/
@@ -170,7 +170,7 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Prepare cover assets
-        if: (github.event_name == 'push' || inputs.mode == 'full')
+        if: ((github.event_name == 'push' && github.ref_name == 'fix/profile-recovery') || inputs.mode == 'full')
         run: |
           mkdir -p covers
           mkdir -p images
@@ -178,7 +178,7 @@ jobs:
           cp covers_v1/*.jpg covers/
 
       - name: Prepare avatars
-        if: (github.event_name == 'push' || inputs.mode == 'full')
+        if: ((github.event_name == 'push' && github.ref_name == 'fix/profile-recovery') || inputs.mode == 'full')
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -217,11 +217,11 @@ jobs:
           PY
 
       - name: Generate trophy icons
-        if: (github.event_name == 'push' || inputs.mode == 'full')
+        if: ((github.event_name == 'push' && github.ref_name == 'fix/profile-recovery') || inputs.mode == 'full')
         run: python3 scripts/generate_trophies.py
 
       - name: Verify all assets
-        if: (github.event_name == 'push' || inputs.mode == 'full')
+        if: ((github.event_name == 'push' && github.ref_name == 'fix/profile-recovery') || inputs.mode == 'full')
         run: |
           python3 - <<'PY'
           import json
@@ -284,24 +284,24 @@ jobs:
           PY
 
       - name: Prepare packaging script
-        if: (github.event_name == 'push' || inputs.mode == 'full')
+        if: ((github.event_name == 'push' && github.ref_name == 'fix/profile-recovery') || inputs.mode == 'full')
         run: |
           bash -n scripts/package_ps4.sh
           chmod +x scripts/package_ps4.sh
           echo "Packaging prepared for 1.13"
 
       - name: Build PKG
-        if: (github.event_name == 'push' || inputs.mode == 'full')
+        if: ((github.event_name == 'push' && github.ref_name == 'fix/profile-recovery') || inputs.mode == 'full')
         run: bash scripts/package_ps4.sh
 
       - name: Verify final package
-        if: (github.event_name == 'push' || inputs.mode == 'full')
+        if: ((github.event_name == 'push' && github.ref_name == 'fix/profile-recovery') || inputs.mode == 'full')
         run: |
           sha256sum -c dist/SHA256SUMS.txt
           ls -lh dist/
 
       - name: Upload PS4 Library 1.13
-        if: (github.event_name == 'push' || inputs.mode == 'full') && success()
+        if: ((github.event_name == 'push' && github.ref_name == 'fix/profile-recovery') || inputs.mode == 'full') && success()
         uses: actions/upload-artifact@v4
         with:
           name: PS4-Library-1.13-PKG

@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -40,14 +41,14 @@ namespace LibraryV1 {
 
         switch (category) {
 
-            case Planned: return "В планах";
-            case Playing: return "Играю";
-            case Completed: return "Прошёл";
-            case Dropped: return "Бросил";
-            case Favorites: return "Избранное";
-            case Rated: return "Оценённые";
+            case Planned: return Locale::get(Locale::Key::Planned);
+            case Playing: return Locale::get(Locale::Key::Playing);
+            case Completed: return Locale::get(Locale::Key::Completed);
+            case Dropped: return Locale::get(Locale::Key::Dropped);
+            case Favorites: return Locale::get(Locale::Key::Favorites);
+            case Rated: return Locale::get(Locale::Key::Rated);
 
-            default: return "Все";
+            default: return Locale::get(Locale::Key::All);
         }
     }
 
@@ -56,19 +57,19 @@ namespace LibraryV1 {
         switch (sort) {
 
             case Alphabetical:
-                return "По названию";
+                return Locale::get(Locale::Key::Title);
 
             case PersonalRating:
-                return "По моей оценке";
+                return Locale::get(Locale::Key::My_rating);
 
             case Playtime:
-                return "По игровому времени";
+                return Locale::get(Locale::Key::Play_time);
 
             case ReleaseYear:
-                return "По году выпуска";
+                return Locale::get(Locale::Key::Release_year);
 
             default:
-                return "Недавно изменённые";
+                return Locale::get(Locale::Key::Recently_updated);
         }
     }
 
@@ -316,7 +317,7 @@ namespace LibraryV1 {
 
         titleFont.draw(
             scene,
-            "Моя библиотека",
+            Locale::get(Locale::Key::My_library),
             x, 85,
             theme.text,
             theme.background,
@@ -348,7 +349,7 @@ namespace LibraryV1 {
         }
 
         std::string summary =
-            "Игр: " +
+            Locale::get(Locale::Key::Games_152) +
             std::to_string(state.games.size()) +
             " | " +
             sortName(state.sort);
@@ -366,7 +367,7 @@ namespace LibraryV1 {
 
             regularFont.drawCentered(
                 scene,
-                "В этом разделе пока нет игр",
+                Locale::get(Locale::Key::No_games_here_yet),
                 x, 490, w,
                 theme.text,
                 theme.background
@@ -374,7 +375,7 @@ namespace LibraryV1 {
 
             smallFont.drawCentered(
                 scene,
-                "Добавляй игры через каталог",
+                Locale::get(Locale::Key::Add_games_from_the_catalog),
                 x, 545, w,
                 theme.muted,
                 theme.background
@@ -444,13 +445,13 @@ namespace LibraryV1 {
                         info.minutes / 60
                     );
 
-                    label += " ч ";
+                    label += Locale::get(Locale::Key::h);
 
                     label += std::to_string(
                         info.minutes % 60
                     );
 
-                    label += " мин";
+                    label += Locale::get(Locale::Key::min);
                 }
 
                 smallFont.draw(
@@ -472,7 +473,7 @@ namespace LibraryV1 {
 
         smallFont.drawCentered(
             scene,
-            "X: открыть | Triangle: категория | Square: сортировка",
+            Locale::get(Locale::Key::X_Open_Triangle_Category_Square_Sort),
             layout.sidebarWidth(),
             1050,
             1920 - layout.sidebarWidth(),

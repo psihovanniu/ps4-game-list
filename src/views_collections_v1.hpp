@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -275,7 +276,7 @@ namespace CollectionsV1 {
         );
 
         std::string info =
-            "Игр: " +
+            Locale::get(Locale::Key::Games_152) +
             std::to_string(
                 collection.games.size()
             );
@@ -305,7 +306,7 @@ namespace CollectionsV1 {
 
         titleFont.draw(
             scene,
-            "Мои коллекции",
+            Locale::get(Locale::Key::My_collections),
             x, 85,
             theme.text,
             theme.background,
@@ -313,7 +314,7 @@ namespace CollectionsV1 {
         );
 
         std::string summary =
-            "Коллекций: " +
+            Locale::get(Locale::Key::Collections_154) +
             std::to_string(
                 player.collections.size()
             );
@@ -351,7 +352,7 @@ namespace CollectionsV1 {
                 HomeV1::drawButton(
                     scene,
                     r,
-                    "+ Создать коллекцию",
+                    Locale::get(Locale::Key::New_collection),
                     state.selected == 0,
                     theme
                 );
@@ -393,7 +394,7 @@ namespace CollectionsV1 {
         );
 
         std::string summary =
-            "Игр в коллекции: " +
+            Locale::get(Locale::Key::Games_in_collection) +
             std::to_string(
                 state.games.size()
             );
@@ -411,7 +412,7 @@ namespace CollectionsV1 {
 
             regularFont.drawCentered(
                 scene,
-                "Коллекция пока пуста",
+                Locale::get(Locale::Key::Empty_collection),
                 x, 480, w,
                 theme.text,
                 theme.background
@@ -419,7 +420,7 @@ namespace CollectionsV1 {
 
             smallFont.drawCentered(
                 scene,
-                "Добавляй игры через их страницы",
+                Locale::get(Locale::Key::Add_games_from_their_pages),
                 x, 535, w,
                 theme.muted,
                 theme.background
@@ -488,7 +489,7 @@ namespace CollectionsV1 {
 
         titleFont.drawCentered(
             scene,
-            "Удалить коллекцию?",
+            Locale::get(Locale::Key::Delete_collection),
             r.x,
             r.y + 90,
             r.width,
@@ -498,7 +499,7 @@ namespace CollectionsV1 {
 
         smallFont.drawCentered(
             scene,
-            "Игры и личный прогресс сохранятся",
+            Locale::get(Locale::Key::Games_and_progress_will_be_kept),
             r.x,
             r.y + 180,
             r.width,
@@ -508,7 +509,7 @@ namespace CollectionsV1 {
 
         smallFont.drawCentered(
             scene,
-            "X: удалить | O: отменить",
+            Locale::get(Locale::Key::X_Delete_O_Cancel),
             r.x,
             r.y + 315,
             r.width,
@@ -562,8 +563,8 @@ namespace CollectionsV1 {
         smallFont.drawCentered(
             scene,
             collection
-                ? "X: открыть | Square: убрать | O: назад"
-                : "X: выбрать | Triangle: имя | Square: удалить",
+                ? Locale::get(Locale::Key::X_Open_Square_Remove_O_Back)
+                : Locale::get(Locale::Key::X_Select_Triangle_Rename_Square_Delete),
             layout.sidebarWidth(),
             1050,
             1920 - layout.sidebarWidth(),

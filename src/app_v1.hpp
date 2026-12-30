@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include "player_data.hpp"
 #include "design.hpp"
@@ -176,7 +177,7 @@ namespace AppV1 {
             if (!index.rebuild(database)) {
 
                 error =
-                    "Ошибка индекса каталога";
+                    Locale::get(Locale::Key::Catalog_index_error);
 
                 return false;
             }
@@ -217,7 +218,7 @@ namespace AppV1 {
             if (!playerReady) {
 
                 error =
-                    "Данные игрока недоступны";
+                    Locale::get(Locale::Key::Player_data_unavailable);
 
                 return false;
             }
@@ -225,7 +226,7 @@ namespace AppV1 {
             if (!player.save()) {
 
                 error =
-                    "Ошибка сохранения прогресса";
+                    Locale::get(Locale::Key::Could_not_save_progress);
 
                 return false;
             }

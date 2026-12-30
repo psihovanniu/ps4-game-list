@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include "app_v1.hpp"
 #include "input.hpp"
@@ -112,7 +113,7 @@ namespace InputNavigationV1 {
             if (!store.save()) {
 
                 app.error =
-                    "Ошибка сохранения настроек";
+                    Locale::get(Locale::Key::Settings_not_saved);
             }
 
             state.rebuild(

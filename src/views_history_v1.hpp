@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -36,7 +37,7 @@ namespace HistoryV1 {
     ) {
 
         if (timestamp <= 0)
-            return "Дата неизвестна";
+            return Locale::get(Locale::Key::Unknown_date);
 
         std::time_t value =
             static_cast<std::time_t>(
@@ -47,7 +48,7 @@ namespace HistoryV1 {
             std::localtime(&value);
 
         if (!date || date->tm_year < 100)
-            return "Дата неизвестна";
+            return Locale::get(Locale::Key::Unknown_date);
 
         char buffer[64]{};
 
@@ -57,7 +58,7 @@ namespace HistoryV1 {
             "%d.%m.%Y %H:%M",
             date
         ))
-            return "Дата неизвестна";
+            return Locale::get(Locale::Key::Unknown_date);
 
         return buffer;
     }
@@ -67,50 +68,50 @@ namespace HistoryV1 {
     ) {
 
         if (action == "completed")
-            return "Игра пройдена";
+            return Locale::get(Locale::Key::Game_completed);
 
         if (action == "playtime")
-            return "Обновлено игровое время";
+            return Locale::get(Locale::Key::Play_time_updated);
 
         if (action == "rating")
-            return "Изменена оценка";
+            return Locale::get(Locale::Key::Rating_changed);
 
         if (action == "notes")
-            return "Изменена заметка";
+            return Locale::get(Locale::Key::Note_edited);
 
         if (action == "favorite")
-            return "Изменено избранное";
+            return Locale::get(Locale::Key::Favorites_updated);
 
         if (action == "status")
-            return "Изменён статус";
+            return Locale::get(Locale::Key::Status_changed);
 
         if (action == "viewed")
-            return "Открыта страница игры";
+            return Locale::get(Locale::Key::Game_viewed);
 
         if (action == "collection_created")
-            return "Создана коллекция";
+            return Locale::get(Locale::Key::Collection_created);
 
         if (action == "collection_deleted")
-            return "Удалена коллекция";
+            return Locale::get(Locale::Key::Collection_deleted);
 
         if (action == "collection_renamed")
-            return "Переименована коллекция";
+            return Locale::get(Locale::Key::Collection_renamed);
 
         if (action == "backup")
-            return "Создана резервная копия";
+            return Locale::get(Locale::Key::Backup_created_204);
 
         if (action == "restore")
-            return "Восстановлены данные";
+            return Locale::get(Locale::Key::Data_restored);
 
         if (action.compare(
             0, 12, "achievement:"
         ) == 0) {
 
-            return "Достижение: " +
+            return Locale::get(Locale::Key::Achievement) +
                 action.substr(12);
         }
 
-        return "Игровая активность";
+        return Locale::get(Locale::Key::Game_activity);
     }
 
     struct State {
@@ -195,7 +196,7 @@ namespace HistoryV1 {
                         id,
                         game->name,
 
-                        "Просмотров: " +
+                        Locale::get(Locale::Key::Views) +
                             std::to_string(
                                 info.views
                             ),
@@ -220,12 +221,12 @@ namespace HistoryV1 {
                         continue;
 
                     std::string description =
-                        "Игра пройдена";
+                        Locale::get(Locale::Key::Game_completed);
 
                     if (entry.rating > 0) {
 
                         description +=
-                            " | Оценка: " +
+                            Locale::get(Locale::Key::Rating_208) +
                             std::to_string(
                                 entry.rating
                             ) + "/10";
@@ -448,7 +449,7 @@ namespace HistoryV1 {
 
         titleFont.draw(
             scene,
-            "История",
+            Locale::get(Locale::Key::History),
             x, 85,
             theme.text,
             theme.background,
@@ -457,9 +458,9 @@ namespace HistoryV1 {
 
         const char* sections[] = {
 
-            "Просмотры",
-            "Прохождения",
-            "Активность"
+            Locale::get(Locale::Key::Views_209),
+            Locale::get(Locale::Key::Completions),
+            Locale::get(Locale::Key::Activity)
         };
 
         int buttonWidth =
@@ -486,7 +487,7 @@ namespace HistoryV1 {
         }
 
         std::string summary =
-            "Записей: " +
+            Locale::get(Locale::Key::Entries) +
             std::to_string(
                 state.items.size()
             );
@@ -504,7 +505,7 @@ namespace HistoryV1 {
 
             regularFont.drawCentered(
                 scene,
-                "История пока пуста",
+                Locale::get(Locale::Key::No_history_yet),
                 x, 500, w,
                 theme.text,
                 theme.background
@@ -512,7 +513,7 @@ namespace HistoryV1 {
 
             smallFont.drawCentered(
                 scene,
-                "Здесь появится твоя активность",
+                Locale::get(Locale::Key::Your_activity_will_appear_here),
                 x, 555, w,
                 theme.muted,
                 theme.background
@@ -556,7 +557,7 @@ namespace HistoryV1 {
 
         smallFont.drawCentered(
             scene,
-            "Square: вкладка | X: открыть | Стрелки: прокрутка",
+            Locale::get(Locale::Key::Square_Tab_X_Open_D_pad_Scroll),
             layout.sidebarWidth(),
             1050,
             1920 - layout.sidebarWidth(),

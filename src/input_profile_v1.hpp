@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <algorithm>
 #include <string>
@@ -25,7 +26,7 @@ namespace InputProfileV1 {
 
         if (first == std::string::npos) {
 
-            name = "Игрок";
+            name = Locale::get(Locale::Key::Player);
 
         } else {
 
@@ -38,7 +39,7 @@ namespace InputProfileV1 {
         if (name.size() > 128) {
 
             app.error =
-                "Слишком длинное имя";
+                Locale::get(Locale::Key::Name_too_long);
 
             return false;
         }
@@ -52,7 +53,7 @@ namespace InputProfileV1 {
             library.profile = previous;
 
             app.error =
-                "Ошибка сохранения имени";
+                Locale::get(Locale::Key::Name_not_saved);
 
             return false;
         }
@@ -115,7 +116,7 @@ namespace InputProfileV1 {
                     previous;
 
                 app.error =
-                    "Ошибка сохранения аватара";
+                    Locale::get(Locale::Key::Avatar_not_saved);
 
                 return true;
             }
@@ -256,7 +257,7 @@ namespace InputProfileV1 {
             )) {
 
                 app.error =
-                    "Не удалось открыть клавиатуру";
+                    Locale::get(Locale::Key::Keyboard_unavailable);
             }
 
             return true;

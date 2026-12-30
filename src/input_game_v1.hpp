@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <algorithm>
 #include <string>
@@ -17,7 +18,7 @@ namespace InputGameV1 {
         if (!library.save()) {
 
             app.error =
-                "Ошибка сохранения библиотеки";
+                Locale::get(Locale::Key::Library_not_saved);
 
             return false;
         }
@@ -222,7 +223,7 @@ namespace InputGameV1 {
             )) {
 
                 app.error =
-                    "Ошибка изменения коллекции";
+                    Locale::get(Locale::Key::Collection_error);
 
                 return true;
             }
@@ -415,7 +416,7 @@ namespace InputGameV1 {
                 )) {
 
                     app.error =
-                        "Ошибка открытия клавиатуры";
+                        Locale::get(Locale::Key::Keyboard_unavailable_41);
                 }
 
                 return true;

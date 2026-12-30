@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <algorithm>
@@ -176,7 +177,7 @@ namespace ProfileV1 {
 
         titleFont.draw(
             scene,
-            "Выбери аватар",
+            Locale::get(Locale::Key::Choose_avatar),
             450, 255,
             theme.text,
             theme.sidebar,
@@ -209,7 +210,7 @@ namespace ProfileV1 {
 
         smallFont.drawCentered(
             scene,
-            "X: сохранить | O: отменить",
+            Locale::get(Locale::Key::X_Save_O_Cancel),
             panel.x,
             865,
             panel.width,
@@ -263,7 +264,7 @@ namespace ProfileV1 {
         );
 
         std::string levelText =
-            "Уровень " +
+            Locale::get(Locale::Key::Level) +
             std::to_string(level) +
             " | " +
             std::to_string(xp) +
@@ -288,7 +289,7 @@ namespace ProfileV1 {
 
         std::string nextLevel =
             std::to_string(progress) +
-            " / 500 XP до нового уровня";
+            Locale::get(Locale::Key::XP_to_next_level);
 
         smallFont.draw(
             scene,
@@ -304,7 +305,7 @@ namespace ProfileV1 {
         HomeV1::drawButton(
             scene,
             {tx, 390, bw, 45},
-            "Изменить имя",
+            Locale::get(Locale::Key::Change_name),
             state.selected == 0,
             theme
         );
@@ -312,14 +313,14 @@ namespace ProfileV1 {
         HomeV1::drawButton(
             scene,
             {tx + bw + 20, 390, bw, 45},
-            "Сменить аватар",
+            Locale::get(Locale::Key::Change_avatar),
             state.selected == 1,
             theme
         );
 
         regularFont.draw(
             scene,
-            "Игровая статистика",
+            Locale::get(Locale::Key::Game_stats),
             x, 500,
             theme.text,
             theme.background,
@@ -328,14 +329,14 @@ namespace ProfileV1 {
 
         const std::string labels[] = {
 
-            "Пройдено",
-            "Сейчас играю",
-            "В планах",
-            "Избранное",
-            "Оценено",
-            "Достижения",
-            "Игровое время",
-            "Коллекции"
+            Locale::get(Locale::Key::Completed_238),
+            Locale::get(Locale::Key::Playing_now),
+            Locale::get(Locale::Key::Planned),
+            Locale::get(Locale::Key::Favorites),
+            Locale::get(Locale::Key::Rated_240),
+            Locale::get(Locale::Key::Achievements),
+            Locale::get(Locale::Key::Play_time_170),
+            Locale::get(Locale::Key::Collections)
         };
 
         std::string values[] = {
@@ -352,7 +353,7 @@ namespace ProfileV1 {
 
             std::to_string(
                 player.totalMinutes() / 60
-            ) + " ч",
+            ) + Locale::get(Locale::Key::h_242),
 
             std::to_string(
                 player.collections.size()
@@ -379,7 +380,7 @@ namespace ProfileV1 {
 
         regularFont.draw(
             scene,
-            "Любимые жанры",
+            Locale::get(Locale::Key::Favorite_genres),
             x, 850,
             theme.text,
             theme.background,
@@ -401,7 +402,7 @@ namespace ProfileV1 {
         smallFont.draw(
             scene,
             genres.empty()
-                ? "Пока недостаточно данных"
+                ? Locale::get(Locale::Key::Not_enough_data)
                 : genres.c_str(),
             x, 895,
             theme.highlight,
@@ -414,7 +415,7 @@ namespace ProfileV1 {
         std::snprintf(
             average,
             sizeof(average),
-            "Средняя оценка: %.1f/10",
+            Locale::get(Locale::Key::Average_rating_1f_10),
             static_cast<double>(
                 stats.averageRating
             )
@@ -442,7 +443,7 @@ namespace ProfileV1 {
 
         titleFont.draw(
             scene,
-            "Профиль",
+            Locale::get(Locale::Key::Profile),
             x, 85,
             theme.text,
             theme.background,
@@ -454,7 +455,7 @@ namespace ProfileV1 {
         HomeV1::drawButton(
             scene,
             {x, 120, bw, 60},
-            "Обзор",
+            Locale::get(Locale::Key::Overview),
             state.section == Overview,
             theme
         );
@@ -462,7 +463,7 @@ namespace ProfileV1 {
         HomeV1::drawButton(
             scene,
             {x + bw + 20, 120, bw, 60},
-            "Достижения",
+            Locale::get(Locale::Key::Achievements),
             state.section == Trophies,
             theme
         );

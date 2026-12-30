@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -31,7 +32,7 @@ struct Entry {
 };
 
 struct Profile {
-    std::string name = "Игрок";
+    std::string name = Locale::get(Locale::Key::Player);
     int avatar = 0;
 };
 
@@ -41,6 +42,7 @@ struct Settings {
     bool showFPS = false;
     bool animations = true;
     int theme = 0;
+    int language = 0;
     int catalogSort = 0;
     int librarySort = 0;
 };
@@ -194,7 +196,7 @@ struct Store {
                 const auto& p = j["profile"];
 
                 newProfile.name = p.value(
-                    "name", std::string("Игрок")
+                    "name", std::string(Locale::get(Locale::Key::Player))
                 );
 
                 newProfile.avatar = std::clamp(
@@ -219,6 +221,10 @@ struct Store {
                 newSettings.animations =
                     s.value("animations", true);
 
+                if (s.contains("language") && s["language"].is_number_integer()) {
+                    auto lang = s["language"].get<long long>();
+                    if (lang >= 0 && lang < 6) newSettings.language = int(lang);
+                }
                 newSettings.theme = std::clamp(
                     s.value("theme", 0), 0, 5
                 );
@@ -275,6 +281,7 @@ struct Store {
             {"showFPS", settings.showFPS},
             {"animations", settings.animations},
             {"theme", settings.theme},
+            {"language", settings.language},
             {"catalogSort", settings.catalogSort},
             {"librarySort", settings.librarySort}
         };

@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -594,16 +595,16 @@ namespace AchievementList {
         switch (rarity) {
 
             case Platinum:
-                return "Платина";
+                return Locale::get(Locale::Key::Platinum);
 
             case Gold:
-                return "Золото";
+                return Locale::get(Locale::Key::Gold);
 
             case Silver:
-                return "Серебро";
+                return Locale::get(Locale::Key::Silver);
 
             default:
-                return "Бронза";
+                return Locale::get(Locale::Key::Bronze);
         }
     }
 

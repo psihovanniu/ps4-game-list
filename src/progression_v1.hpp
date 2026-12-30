@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -404,8 +405,8 @@ namespace ProgressionV1 {
 
             notifications.push(
                 Notifications::Error,
-                "Ошибка достижений",
-                "Не удалось сохранить прогресс"
+                Locale::get(Locale::Key::Achievement_error),
+                Locale::get(Locale::Key::Progress_not_saved)
             );
 
             return false;
@@ -422,8 +423,8 @@ namespace ProgressionV1 {
 
             notifications.push(
                 Notifications::Error,
-                "Ошибка сохранения",
-                "Не удалось записать даты трофеев"
+                Locale::get(Locale::Key::Save_failed),
+                Locale::get(Locale::Key::Trophy_dates_not_saved)
             );
         }
 
@@ -438,8 +439,8 @@ namespace ProgressionV1 {
 
             notifications.push(
                 Notifications::Error,
-                "Ошибка XP",
-                "Не удалось сохранить опыт"
+                Locale::get(Locale::Key::XP_error),
+                Locale::get(Locale::Key::XP_not_saved)
             );
         }
 
@@ -450,7 +451,7 @@ namespace ProgressionV1 {
 
                 notifications.push(
                     Notifications::Achievement,
-                    "Получено достижение!",
+                    Locale::get(Locale::Key::Achievement_unlocked),
                     trophy.name
                 );
             }
@@ -460,8 +461,8 @@ namespace ProgressionV1 {
 
                 notifications.push(
                     Notifications::Success,
-                    "Новый уровень!",
-                    "Уровень " +
+                    Locale::get(Locale::Key::Level_up),
+                    Locale::get(Locale::Key::Level) +
                         std::to_string(
                             progression.level()
                         )

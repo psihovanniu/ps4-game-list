@@ -1,5 +1,6 @@
 
 #pragma once
+#include "locales.hpp"
 
 #include "app_v1.hpp"
 
@@ -190,7 +191,7 @@ namespace AppScreenV1 {
 
         titleFont.drawCentered(
             scene,
-            "Ошибка приложения",
+            Locale::get(Locale::Key::Application_error),
             r.x,
             r.y + 80,
             r.width,
@@ -274,7 +275,7 @@ namespace AppScreenV1 {
                 drawFooter(
                     scene,
                     app,
-                    "X: выбрать | L1/R1: разделы | L3: меню"
+                    Locale::get(Locale::Key::X_Select_L1_R1_Tabs_L3_Menu)
                 );
 
                 break;
@@ -284,7 +285,7 @@ namespace AppScreenV1 {
                 drawFooter(
                     scene,
                     app,
-                    "X: открыть | Triangle: поиск | Square: фильтры"
+                    Locale::get(Locale::Key::X_Open_Triangle_Search_Square_Filters)
                 );
 
                 CatalogScreenV1::draw(
@@ -365,7 +366,7 @@ namespace AppScreenV1 {
                     drawFooter(
                         scene,
                         app,
-                        "X: выбрать | Triangle: достижения"
+                        Locale::get(Locale::Key::X_Select_Triangle_Achievements)
                     );
 
                     if (app.profile.avatarOpen) {

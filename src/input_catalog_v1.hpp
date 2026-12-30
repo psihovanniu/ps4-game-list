@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -294,7 +295,7 @@ namespace InputCatalogV1 {
                 if (!library.save()) {
 
                     app.error =
-                        "Ошибка сохранения настроек";
+                        Locale::get(Locale::Key::Settings_not_saved);
                 }
 
                 rebuild(
@@ -364,7 +365,7 @@ namespace InputCatalogV1 {
             )) {
 
                 app.error =
-                    "Не удалось открыть клавиатуру";
+                    Locale::get(Locale::Key::Keyboard_unavailable);
             }
 
             return true;

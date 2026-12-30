@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <algorithm>
 #include <array>
@@ -26,25 +27,25 @@ namespace Navigation {
         switch (page) {
 
             case Home:
-                return "Главная";
+                return Locale::get(Locale::Key::Home);
 
             case Catalog:
-                return "Каталог";
+                return Locale::get(Locale::Key::Catalog);
 
             case Library:
-                return "Библиотека";
+                return Locale::get(Locale::Key::Library);
 
             case Collections:
-                return "Коллекции";
+                return Locale::get(Locale::Key::Collections);
 
             case History:
-                return "История";
+                return Locale::get(Locale::Key::History);
 
             case Profile:
-                return "Профиль";
+                return Locale::get(Locale::Key::Profile);
 
             case Settings:
-                return "Настройки";
+                return Locale::get(Locale::Key::Settings);
 
             default:
                 return "";

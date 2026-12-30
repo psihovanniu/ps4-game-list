@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <algorithm>
 #include <string>
@@ -111,7 +112,7 @@ namespace InputCollectionsV1 {
         )) {
 
             app.error =
-                "Не удалось открыть клавиатуру";
+                Locale::get(Locale::Key::Keyboard_unavailable);
 
             state.reset();
 
@@ -147,7 +148,7 @@ namespace InputCollectionsV1 {
             name.size() > 256) {
 
             app.error =
-                "Недопустимое название";
+                Locale::get(Locale::Key::Invalid_name);
 
             return false;
         }
@@ -165,7 +166,7 @@ namespace InputCollectionsV1 {
             if (created <= 0) {
 
                 app.error =
-                    "Не удалось создать коллекцию";
+                    Locale::get(Locale::Key::Cannot_create_collection);
 
                 return false;
             }
@@ -177,7 +178,7 @@ namespace InputCollectionsV1 {
             )) {
 
                 app.error =
-                    "Не удалось изменить название";
+                    Locale::get(Locale::Key::Cannot_rename);
 
                 return false;
             }

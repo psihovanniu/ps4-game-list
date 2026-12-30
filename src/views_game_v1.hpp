@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -169,9 +170,9 @@ namespace GameScreenV1 {
         int remainder = minutes % 60;
 
         return std::to_string(hours) +
-            " ч " +
+            Locale::get(Locale::Key::h) +
             std::to_string(remainder) +
-            " мин";
+            Locale::get(Locale::Key::min);
     }
 
     inline int collectionCount(
@@ -230,13 +231,13 @@ namespace GameScreenV1 {
         drawModal(
             scene,
             r,
-            "Моя оценка",
+            Locale::get(Locale::Key::My_rating_166),
             theme
         );
 
         std::string value =
             state.ratingValue == 0
-                ? "Без оценки"
+                ? Locale::get(Locale::Key::Unrated)
                 : std::to_string(
                     state.ratingValue
                 ) + " / 10";
@@ -273,7 +274,7 @@ namespace GameScreenV1 {
 
         smallFont.drawCentered(
             scene,
-            "Стрелки: изменить | X: сохранить",
+            Locale::get(Locale::Key::D_pad_Adjust_X_Save),
             r.x,
             r.y + 380,
             r.width,
@@ -283,7 +284,7 @@ namespace GameScreenV1 {
 
         smallFont.drawCentered(
             scene,
-            "Square: убрать оценку | O: отменить",
+            Locale::get(Locale::Key::Square_Clear_O_Cancel),
             r.x,
             r.y + 425,
             r.width,
@@ -304,7 +305,7 @@ namespace GameScreenV1 {
         drawModal(
             scene,
             r,
-            "Игровое время",
+            Locale::get(Locale::Key::Play_time_170),
             theme
         );
 
@@ -323,7 +324,7 @@ namespace GameScreenV1 {
 
         smallFont.drawCentered(
             scene,
-            "Влево / вправо: 15 минут",
+            Locale::get(Locale::Key::Left_right_15_minutes),
             r.x,
             r.y + 280,
             r.width,
@@ -333,7 +334,7 @@ namespace GameScreenV1 {
 
         smallFont.drawCentered(
             scene,
-            "Вверх / вниз: 1 час",
+            Locale::get(Locale::Key::Up_down_1_hour),
             r.x,
             r.y + 325,
             r.width,
@@ -343,7 +344,7 @@ namespace GameScreenV1 {
 
         smallFont.drawCentered(
             scene,
-            "X: сохранить | O: отменить",
+            Locale::get(Locale::Key::X_Save_O_Cancel),
             r.x,
             r.y + 420,
             r.width,
@@ -365,14 +366,14 @@ namespace GameScreenV1 {
         drawModal(
             scene,
             r,
-            "Коллекции игры",
+            Locale::get(Locale::Key::Game_collections),
             theme
         );
 
         if (player.collections.empty()) {
             regularFont.drawCentered(
                 scene,
-                "Пока нет коллекций",
+                Locale::get(Locale::Key::No_collections_yet),
                 r.x,
                 r.y + 280,
                 r.width,
@@ -382,7 +383,7 @@ namespace GameScreenV1 {
 
             smallFont.drawCentered(
                 scene,
-                "Создай коллекцию в главном меню",
+                Locale::get(Locale::Key::Create_a_collection_in_the_main_menu),
                 r.x,
                 r.y + 335,
                 r.width,
@@ -431,7 +432,7 @@ namespace GameScreenV1 {
 
         smallFont.drawCentered(
             scene,
-            "X: добавить / убрать | O: назад",
+            Locale::get(Locale::Key::X_Add_or_remove_O_Back),
             r.x,
             r.y + 750,
             r.width,
@@ -542,18 +543,18 @@ namespace GameScreenV1 {
             ),
 
             entry.favorite
-                ? "В избранном"
-                : "В избранное",
+                ? Locale::get(Locale::Key::In_favorites)
+                : Locale::get(Locale::Key::Add_to_favorites),
 
             entry.rating > 0
-                ? "Оценка: " +
+                ? Locale::get(Locale::Key::Rating) +
                     std::to_string(entry.rating) +
                     "/10"
                 : "Оценить игру",
 
             formatTime(info.minutes),
 
-            "Коллекции: " +
+            Locale::get(Locale::Key::Collections_181) +
                 std::to_string(
                     collectionCount(
                         player, game.id
@@ -561,8 +562,8 @@ namespace GameScreenV1 {
                 ),
 
             entry.notes.empty()
-                ? "Добавить заметку"
-                : "Изменить заметку"
+                ? Locale::get(Locale::Key::Add_note)
+                : Locale::get(Locale::Key::Edit_note)
         };
 
         for (int i = 0;
@@ -596,8 +597,8 @@ namespace GameScreenV1 {
         regularFont.draw(
             scene,
             state.showNotes
-                ? "Личные заметки"
-                : "Об игре",
+                ? Locale::get(Locale::Key::Personal_notes)
+                : Locale::get(Locale::Key::About_the_game),
             70, 580,
             theme.text,
             theme.card,
@@ -618,8 +619,8 @@ namespace GameScreenV1 {
             smallFont.draw(
                 scene,
                 state.showNotes
-                    ? "Заметок пока нет"
-                    : "Описание отсутствует",
+                    ? Locale::get(Locale::Key::No_notes_yet)
+                    : Locale::get(Locale::Key::No_description),
                 70, 650,
                 theme.muted,
                 theme.card,
@@ -651,7 +652,7 @@ namespace GameScreenV1 {
 
         smallFont.draw(
             scene,
-            "L1/R1: прокрутка | Triangle: заметки",
+            Locale::get(Locale::Key::L1_R1_Scroll_Triangle_Notes),
             70, 940,
             theme.muted,
             theme.card,
@@ -668,7 +669,7 @@ namespace GameScreenV1 {
 
         regularFont.draw(
             scene,
-            "Моя активность",
+            Locale::get(Locale::Key::My_activity),
             1300, 580,
             theme.text,
             theme.card,
@@ -676,22 +677,22 @@ namespace GameScreenV1 {
         );
 
         std::string stats[] = {
-            "Игровое время",
+            Locale::get(Locale::Key::Play_time_170),
 
             formatTime(info.minutes),
 
-            "Просмотров: " +
+            Locale::get(Locale::Key::Views) +
                 std::to_string(info.views),
 
-            "Моя оценка: " +
+            Locale::get(Locale::Key::My_rating_190) +
                 (
                     entry.rating > 0
                     ? std::to_string(entry.rating)
                         + "/10"
-                    : std::string("Нет")
+                    : std::string(Locale::get(Locale::Key::No))
                 ),
 
-            "Статус: " +
+            Locale::get(Locale::Key::Status) +
                 std::string(
                     GamePage::statusLabel(
                         entry.status
@@ -723,7 +724,7 @@ namespace GameScreenV1 {
 
         smallFont.drawCentered(
             scene,
-            "X: выбрать | O: назад | Стрелки: навигация",
+            Locale::get(Locale::Key::X_Select_O_Back_D_pad_Navigate),
             0, 1050, 1920,
             theme.text,
             theme.sidebar

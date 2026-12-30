@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -18,32 +19,32 @@ namespace CatalogScreenV1 {
 
         switch (status) {
 
-            case 0: return "Без статуса";
-            case 1: return "В планах";
-            case 2: return "Играю";
-            case 3: return "Прошёл";
-            case 4: return "Бросил";
+            case 0: return Locale::get(Locale::Key::No_status);
+            case 1: return Locale::get(Locale::Key::Planned);
+            case 2: return Locale::get(Locale::Key::Playing);
+            case 3: return Locale::get(Locale::Key::Completed);
+            case 4: return Locale::get(Locale::Key::Dropped);
 
-            default: return "Все игры";
+            default: return Locale::get(Locale::Key::All_games);
         }
     }
 
     inline const char* toggleName(bool value) {
 
-        return value ? "Да" : "Нет";
+        return value ? Locale::get(Locale::Key::Yes) : Locale::get(Locale::Key::No);
     }
 
     inline std::string yearName(int year) {
 
         return year > 0
             ? std::to_string(year)
-            : "Любой";
+            : Locale::get(Locale::Key::Any);
     }
 
     inline std::string ratingName(float rating) {
 
         if (rating <= 0.0f)
-            return "Любой";
+            return Locale::get(Locale::Key::Any);
 
         char buffer[32];
 
@@ -173,7 +174,7 @@ namespace CatalogScreenV1 {
 
         titleFont.draw(
             scene,
-            "Выбор жанров",
+            Locale::get(Locale::Key::Select_genres),
             x + 30,
             y + 65,
             theme.text,
@@ -182,7 +183,7 @@ namespace CatalogScreenV1 {
         );
 
         std::string info =
-            "Выбрано: " +
+            Locale::get(Locale::Key::Selected) +
             std::to_string(
                 catalog.filters.genres.size()
             );
@@ -230,7 +231,7 @@ namespace CatalogScreenV1 {
 
         smallFont.drawCentered(
             scene,
-            "X: выбрать | O: назад",
+            Locale::get(Locale::Key::X_Select_O_Back),
             x,
             y + 815,
             w,
@@ -270,7 +271,7 @@ namespace CatalogScreenV1 {
 
         titleFont.draw(
             scene,
-            "Фильтры каталога",
+            Locale::get(Locale::Key::Catalog_filters),
             x + 30,
             y + 60,
             theme.text,
@@ -282,29 +283,29 @@ namespace CatalogScreenV1 {
 
         std::string labels[FILTER_COUNT] = {
 
-            "Жанры",
-            "Совпадение жанров",
-            "Год выпуска от",
-            "Год выпуска до",
-            "Минимальный рейтинг",
-            "Статус игры",
-            "Только хорроры",
-            "Только избранные",
-            "Без личной оценки",
-            "Сортировка",
-            "Сбросить фильтры",
-            "Показать игры"
+            Locale::get(Locale::Key::Genres),
+            Locale::get(Locale::Key::Genre_matching),
+            Locale::get(Locale::Key::Release_year_from),
+            Locale::get(Locale::Key::Release_year_to),
+            Locale::get(Locale::Key::Minimum_rating),
+            Locale::get(Locale::Key::Game_status),
+            Locale::get(Locale::Key::Horror_only),
+            Locale::get(Locale::Key::Favorites_only),
+            Locale::get(Locale::Key::Unrated_by_me),
+            Locale::get(Locale::Key::Sort_by),
+            Locale::get(Locale::Key::Reset_filters),
+            Locale::get(Locale::Key::Show_games)
         };
 
         std::string values[FILTER_COUNT] = {
 
             f.genres.empty()
-                ? "Все"
+                ? Locale::get(Locale::Key::All)
                 : std::to_string(f.genres.size()),
 
             f.allGenres
-                ? "Все выбранные"
-                : "Любой выбранный",
+                ? Locale::get(Locale::Key::All_selected)
+                : Locale::get(Locale::Key::Any_selected),
 
             yearName(f.yearFrom),
             yearName(f.yearTo),
@@ -344,7 +345,7 @@ namespace CatalogScreenV1 {
 
         smallFont.drawCentered(
             scene,
-            "X: выбрать | Стрелки: изменить | O: назад",
+            Locale::get(Locale::Key::X_Select_D_pad_Change_O_Back),
             x,
             y + 855,
             w,
@@ -369,7 +370,7 @@ namespace CatalogScreenV1 {
 
         titleFont.draw(
             scene,
-            "Каталог",
+            Locale::get(Locale::Key::Catalog),
             x,
             85,
             theme.text,
@@ -396,7 +397,7 @@ namespace CatalogScreenV1 {
 
         std::string query =
             catalog.filters.query.empty()
-                ? "Triangle: поиск игр..."
+                ? Locale::get(Locale::Key::Triangle_Search_games)
                 : catalog.filters.query;
 
         regularFont.draw(
@@ -412,7 +413,7 @@ namespace CatalogScreenV1 {
         );
 
         std::string filterLabel =
-            "Фильтры (" +
+            Locale::get(Locale::Key::Filters) +
             std::to_string(
                 catalog.filters.activeCount()
             ) +
@@ -433,7 +434,7 @@ namespace CatalogScreenV1 {
         );
 
         std::string summary =
-            "Найдено: " +
+            Locale::get(Locale::Key::Found) +
             std::to_string(catalog.count()) +
             " / " +
             std::to_string(totalGames) +
@@ -456,7 +457,7 @@ namespace CatalogScreenV1 {
 
             regularFont.drawCentered(
                 scene,
-                "Игры не найдены",
+                Locale::get(Locale::Key::No_games_found),
                 x,
                 490,
                 w,
@@ -466,7 +467,7 @@ namespace CatalogScreenV1 {
 
             smallFont.drawCentered(
                 scene,
-                "Измени запрос или сбрось фильтры",
+                Locale::get(Locale::Key::Change_your_search_or_clear_filters),
                 x,
                 545,
                 w,

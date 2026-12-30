@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <algorithm>
@@ -106,7 +107,7 @@ namespace TrophiesV1 {
         smallFont.draw(
             scene,
             hidden
-                ? "Секретное достижение"
+                ? Locale::get(Locale::Key::Secret_achievement)
                 : a.name.c_str(),
             tx,
             r.y + 30,
@@ -120,7 +121,7 @@ namespace TrophiesV1 {
         smallFont.draw(
             scene,
             hidden
-                ? "Условие скрыто"
+                ? Locale::get(Locale::Key::Hidden_requirement)
                 : a.description.c_str(),
             tx,
             r.y + 62,
@@ -134,7 +135,7 @@ namespace TrophiesV1 {
 
         if (unlocked) {
 
-            info += " | Получено";
+            info += Locale::get(Locale::Key::Unlocked);
 
         } else if (!hidden) {
 
@@ -171,7 +172,7 @@ namespace TrophiesV1 {
 
             std::string date =
                 it == player.achievementDates.end()
-                    ? "Дата неизвестна"
+                    ? Locale::get(Locale::Key::Unknown_date)
                     : HistoryV1::formatDate(
                         it->second
                     );
@@ -282,7 +283,7 @@ namespace TrophiesV1 {
             std::to_string(unlocked) +
             " / " +
             std::to_string(total) +
-            " достижений | " +
+            Locale::get(Locale::Key::achievements) +
             std::to_string(percent) +
             "%";
 
@@ -314,10 +315,10 @@ namespace TrophiesV1 {
 
         const char* labels[] = {
 
-            "Бронза",
-            "Серебро",
-            "Золото",
-            "Платина"
+            Locale::get(Locale::Key::Bronze),
+            Locale::get(Locale::Key::Silver),
+            Locale::get(Locale::Key::Gold),
+            Locale::get(Locale::Key::Platinum)
         };
 
         int values[] = {
@@ -384,7 +385,7 @@ namespace TrophiesV1 {
 
             regularFont.drawCentered(
                 scene,
-                "Нет достижений",
+                Locale::get(Locale::Key::No_achievements),
                 x, 600, w,
                 theme.muted,
                 theme.background
@@ -442,7 +443,7 @@ namespace TrophiesV1 {
 
         smallFont.drawCentered(
             scene,
-            "Square: фильтр | Стрелки: навигация | Triangle: профиль",
+            Locale::get(Locale::Key::Square_Filter_D_pad_Navigate_Triangle_Profile),
             layout.sidebarWidth(),
             1050,
             1920 - layout.sidebarWidth(),

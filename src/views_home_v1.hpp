@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -250,7 +251,7 @@ namespace HomeV1 {
 
         smallFont.draw(
             scene,
-            "РЕКОМЕНДУЕМ СЕГОДНЯ",
+            Locale::get(Locale::Key::TODAY_S_PICKS),
             r.x + 30,
             r.y + 45,
             theme.highlight,
@@ -309,7 +310,7 @@ namespace HomeV1 {
 
             regularFont.draw(
                 scene,
-                "Каталог пока пуст",
+                Locale::get(Locale::Key::Empty_catalog),
                 r.x + 30,
                 r.y + 125,
                 theme.text,
@@ -326,7 +327,7 @@ namespace HomeV1 {
                 infoWidth - 60,
                 60
             },
-            "Открыть игру",
+            Locale::get(Locale::Key::Open_game),
             state.selected == 0,
             theme
         );
@@ -393,7 +394,7 @@ namespace HomeV1 {
 
         titleFont.draw(
             scene,
-            "Главная",
+            Locale::get(Locale::Key::Home),
             x,
             85,
             theme.text,
@@ -413,7 +414,7 @@ namespace HomeV1 {
         drawButton(
             scene,
             {x, 485, buttonWidth, 55},
-            "Во что играть?",
+            Locale::get(Locale::Key::What_to_play),
             state.selected == 1,
             theme
         );
@@ -427,8 +428,8 @@ namespace HomeV1 {
                 55
             },
             state.showingRecent
-                ? "Показать рекомендации"
-                : "Показать историю",
+                ? Locale::get(Locale::Key::Show_recommendations)
+                : Locale::get(Locale::Key::Show_history),
             state.selected == 2,
             theme
         );
@@ -436,8 +437,8 @@ namespace HomeV1 {
         regularFont.draw(
             scene,
             state.showingRecent
-                ? "Недавно просмотренные"
-                : "Подборка для тебя",
+                ? Locale::get(Locale::Key::Recently_viewed)
+                : Locale::get(Locale::Key::Picked_for_you),
             x,
             580,
             theme.text,
@@ -453,8 +454,8 @@ namespace HomeV1 {
             regularFont.drawCentered(
                 scene,
                 state.showingRecent
-                    ? "Ты ещё не открывал игры"
-                    : "Нет новых рекомендаций",
+                    ? Locale::get(Locale::Key::No_games_viewed_yet)
+                    : Locale::get(Locale::Key::No_new_recommendations),
                 x,
                 730,
                 w,

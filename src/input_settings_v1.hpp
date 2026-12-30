@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <algorithm>
 #include <string>
@@ -52,7 +53,7 @@ namespace InputSettingsV1 {
 
             message(
                 app,
-                "Ошибка сохранения настроек"
+                Locale::get(Locale::Key::Settings_not_saved)
             );
 
             return false;
@@ -60,7 +61,7 @@ namespace InputSettingsV1 {
 
         message(
             app,
-            "Настройки сохранены"
+            Locale::get(Locale::Key::Settings_saved)
         );
 
         return true;
@@ -131,7 +132,7 @@ namespace InputSettingsV1 {
             message(
                 app,
                 ok
-                    ? "Резервная копия создана"
+                    ? Locale::get(Locale::Key::Backup_created)
                     : app.backups.errorMsg
             );
 
@@ -182,7 +183,7 @@ namespace InputSettingsV1 {
 
             message(
                 app,
-                "Копия проверена"
+                Locale::get(Locale::Key::Backup_verified)
             );
 
             return true;
@@ -229,7 +230,7 @@ namespace InputSettingsV1 {
 
                 message(
                     app,
-                    "Импорт проверен"
+                    Locale::get(Locale::Key::Import_verified)
                 );
 
             } else {
@@ -257,6 +258,18 @@ namespace InputSettingsV1 {
         auto previous = library.settings;
 
         switch (app.settings.selected) {
+
+            case SettingsV1::Language: {
+                library.settings.language = Locale::next(previous.language, direction);
+                if (!saveSettings(app, library)) {
+                    library.settings = previous;
+                    return true;
+                }
+                Locale::set(library.settings.language);
+                message(app, Locale::get(Locale::Key::Settings_saved));
+                app.design.changeSelection();
+                return true;
+            }
 
             case SettingsV1::Theme: {
 
@@ -314,7 +327,7 @@ namespace InputSettingsV1 {
 
                     message(
                         app,
-                        "Анимации включатся после отключения режима производительности"
+                        Locale::get(Locale::Key::Turn_off_performance_mode_to_enable_animations)
                     );
 
                 } else {
@@ -322,8 +335,8 @@ namespace InputSettingsV1 {
                     message(
                         app,
                         library.settings.animations
-                            ? "Анимации включены"
-                            : "Анимации выключены"
+                            ? Locale::get(Locale::Key::Animations_on)
+                            : Locale::get(Locale::Key::Animations_off)
                     );
                 }
 
@@ -354,8 +367,8 @@ namespace InputSettingsV1 {
                 message(
                     app,
                     library.settings.performanceMode
-                        ? "Режим производительности включён"
-                        : "Режим производительности выключен"
+                        ? Locale::get(Locale::Key::Performance_mode_on)
+                        : Locale::get(Locale::Key::Performance_mode_off)
                 );
 
                 return true;
@@ -405,7 +418,7 @@ namespace InputSettingsV1 {
                 message(
                     app,
                     ok
-                        ? "Экспорт: /data/gamelist/export.json"
+                        ? Locale::get(Locale::Key::Export_data_gamelist_export_json)
                         : app.backups.errorMsg
                 );
 
@@ -424,7 +437,7 @@ namespace InputSettingsV1 {
 
                 message(
                     app,
-                    "PS4 Library 1.1 | OpenOrbis"
+                    "PS4 Library 1.13 | OpenOrbis"
                 );
 
                 return true;
@@ -481,8 +494,8 @@ namespace InputSettingsV1 {
 
         if (
             dx &&
-            app.settings.selected ==
-                SettingsV1::Theme
+            (app.settings.selected == SettingsV1::Theme ||
+             app.settings.selected == SettingsV1::Language)
         ) {
 
             return activate(
@@ -541,8 +554,8 @@ namespace InputSettingsV1 {
             state.slotAction ==
                 SettingsV1::CreateBackup
 
-                ? "Создать копию"
-                : "Восстановить копию",
+                ? Locale::get(Locale::Key::Create_backup)
+                : Locale::get(Locale::Key::Restore_backup),
 
             450, 210,
             theme.text,
@@ -555,11 +568,11 @@ namespace InputSettingsV1 {
              i++) {
 
             std::string label =
-                "Слот " +
+                Locale::get(Locale::Key::Slot) +
                 std::to_string(i + 1);
 
             std::string value =
-                "Свободный";
+                Locale::get(Locale::Key::Empty);
 
             if (
                 i < static_cast<int>(
@@ -576,14 +589,14 @@ namespace InputSettingsV1 {
                         HistoryV1::formatDate(
                             slot.timestamp
                         ) +
-                        " | Игр: " +
+                        Locale::get(Locale::Key::Games) +
                         std::to_string(
                             slot.games
                         );
 
                 } else if (slot.exists) {
 
-                    value = "Повреждён";
+                    value = Locale::get(Locale::Key::Damaged);
                 }
             }
 
@@ -604,7 +617,7 @@ namespace InputSettingsV1 {
 
         smallFont.drawCentered(
             scene,
-            "X: выбрать | O: отмена",
+            Locale::get(Locale::Key::X_Select_O_Cancel),
             panel.x,
             870,
             panel.width,

@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -33,28 +34,28 @@ namespace CatalogV1 {
         switch (sort) {
 
             case Alphabetical:
-                return "По названию";
+                return Locale::get(Locale::Key::Title);
 
             case Newest:
-                return "Сначала новые";
+                return Locale::get(Locale::Key::Newest_first);
 
             case Oldest:
-                return "Сначала старые";
+                return Locale::get(Locale::Key::Oldest_first);
 
             case RawgRating:
-                return "По рейтингу RAWG";
+                return Locale::get(Locale::Key::RAWG_rating);
 
             case PersonalRating:
-                return "По моей оценке";
+                return Locale::get(Locale::Key::My_rating);
 
             case Playtime:
-                return "По игровому времени";
+                return Locale::get(Locale::Key::Play_time);
 
             case RecentlyViewed:
-                return "Недавно просмотренные";
+                return Locale::get(Locale::Key::Recently_viewed);
 
             default:
-                return "По умолчанию";
+                return Locale::get(Locale::Key::Default);
         }
     }
 

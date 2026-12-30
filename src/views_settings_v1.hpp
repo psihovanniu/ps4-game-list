@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <algorithm>
@@ -13,6 +14,7 @@ namespace SettingsV1 {
     enum Action {
 
         Theme = 0,
+        Language,
         Animations,
         Performance,
         AutoBackup,
@@ -56,8 +58,8 @@ namespace SettingsV1 {
     inline const char* toggle(bool value) {
 
         return value
-            ? "Включено"
-            : "Выключено";
+            ? Locale::get(Locale::Key::On)
+            : Locale::get(Locale::Key::Off);
     }
 
     inline const char* animationValue(
@@ -65,12 +67,12 @@ namespace SettingsV1 {
     ) {
 
         if (!library.settings.animations)
-            return "Выключено";
+            return Locale::get(Locale::Key::Off);
 
         if (library.settings.performanceMode)
-            return "Приостановлено";
+            return Locale::get(Locale::Key::Paused);
 
-        return "Включено";
+        return Locale::get(Locale::Key::On);
     }
 
     inline void drawRow(
@@ -243,26 +245,26 @@ namespace SettingsV1 {
         );
 
         const char* title =
-            "Подтвердить действие?";
+            Locale::get(Locale::Key::Confirm_action);
 
         const char* description =
-            "Проверь выбранное действие";
+            Locale::get(Locale::Key::Check_your_selection);
 
         if (state.confirmation == RestoreBackup) {
 
-            title = "Восстановить данные?";
+            title = Locale::get(Locale::Key::Restore_data);
 
             description =
-                "Текущий прогресс будет заменён копией";
+                Locale::get(Locale::Key::The_backup_will_replace_current_progress);
 
         } else if (
             state.confirmation == ImportData
         ) {
 
-            title = "Импортировать сохранение?";
+            title = Locale::get(Locale::Key::Import_save);
 
             description =
-                "Текущие данные могут быть заменены";
+                Locale::get(Locale::Key::Current_data_may_be_replaced);
         }
 
         titleFont.drawCentered(
@@ -293,14 +295,14 @@ namespace SettingsV1 {
                 panel.width - 80,
                 65
             },
-            "X: подтвердить",
+            Locale::get(Locale::Key::X_Confirm),
             true,
             theme
         );
 
         smallFont.drawCentered(
             scene,
-            "O: отменить",
+            Locale::get(Locale::Key::O_Cancel),
             panel.x,
             panel.y + 425,
             panel.width,
@@ -324,7 +326,7 @@ namespace SettingsV1 {
 
         titleFont.draw(
             scene,
-            "Настройки",
+            Locale::get(Locale::Key::Settings),
             x, 85,
             theme.text,
             theme.background,
@@ -333,33 +335,35 @@ namespace SettingsV1 {
 
         drawSection(
             scene,
-            "ОФОРМЛЕНИЕ",
+            Locale::get(Locale::Key::APPEARANCE),
             x, 125, w,
             theme
         );
 
         drawThemePreview(
             scene,
-            {x, 145, w, 80},
+            {x, 140, w, 70},
             design.theme
         );
 
         const std::string labels[ActionCount] = {
 
-            "Цветовая тема",
-            "Плавные анимации",
-            "Экономный режим",
-            "Автоматические копии",
-            "Создать резервную копию",
-            "Восстановить сохранение",
-            "Экспортировать данные",
-            "Импортировать данные",
-            "О приложении"
+            Locale::get(Locale::Key::Color_theme),
+            Locale::get(Locale::Key::Language),
+            Locale::get(Locale::Key::Smooth_animations),
+            Locale::get(Locale::Key::Performance_mode),
+            Locale::get(Locale::Key::Automatic_backups),
+            Locale::get(Locale::Key::Create_backup_263),
+            Locale::get(Locale::Key::Restore_save),
+            Locale::get(Locale::Key::Export_data),
+            Locale::get(Locale::Key::Import_data),
+            Locale::get(Locale::Key::About)
         };
 
         const std::string values[ActionCount] = {
 
             theme.name,
+            std::string("<  ") + Locale::name() + "  >",
 
             animationValue(library),
 
@@ -371,36 +375,32 @@ namespace SettingsV1 {
                 library.settings.autoBackup
             ),
 
-            "Создать",
-            "Выбрать копию",
-            "Экспорт",
-            "Импорт",
-            "PS4 Library 1.1"
+            Locale::get(Locale::Key::Create),
+            Locale::get(Locale::Key::Choose_backup),
+            Locale::get(Locale::Key::Export),
+            Locale::get(Locale::Key::Import),
+            "PS4 Library 1.13"
         };
 
         const int positions[ActionCount] = {
 
-            245,
-            310,
-            420,
-            485,
-            550,
-            615,
-            680,
-            745,
+            222,
+            281,
+            340,
+            432, 495, 558, 621, 684, 747,
             855
         };
 
         drawSection(
             scene,
-            "СИСТЕМА И СОХРАНЕНИЯ",
-            x, 400, w,
+            Locale::get(Locale::Key::SYSTEM_AND_SAVES),
+            x, 415, w,
             theme
         );
 
         drawSection(
             scene,
-            "ИНФОРМАЦИЯ",
+            Locale::get(Locale::Key::INFORMATION),
             x, 835, w,
             theme
         );
@@ -444,7 +444,7 @@ namespace SettingsV1 {
 
         smallFont.drawCentered(
             scene,
-            "X: выбрать | Стрелки: навигация | L1/R1: разделы",
+            Locale::get(Locale::Key::X_Select_D_pad_Navigate_L1_R1_Tabs),
             layout.sidebarWidth(),
             1050,
             1920 - layout.sidebarWidth(),

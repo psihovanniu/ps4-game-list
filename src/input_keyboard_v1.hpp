@@ -1,5 +1,6 @@
 
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 
@@ -59,7 +60,7 @@ namespace InputKeyboardV1 {
         if (result == Keyboard::Failed) {
 
             app.error =
-                "Ошибка клавиатуры: " +
+                Locale::get(Locale::Key::Keyboard_error) +
                 std::to_string(
                     keyboard.lastError
                 );
@@ -81,7 +82,7 @@ namespace InputKeyboardV1 {
         if (!validText(value)) {
 
             app.error =
-                "Ошибка кодировки текста";
+                Locale::get(Locale::Key::Encoding_error);
 
             collections.reset();
             keyboard.resetResult();

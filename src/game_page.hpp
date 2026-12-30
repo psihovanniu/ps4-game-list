@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -33,11 +34,11 @@ namespace GamePage {
     inline const char* statusLabel(int status) {
 
         switch (status) {
-            case 1: return "В планах";
-            case 2: return "Играю";
-            case 3: return "Прошёл";
-            case 4: return "Бросил";
-            default: return "Не в списке";
+            case 1: return Locale::get(Locale::Key::Planned);
+            case 2: return Locale::get(Locale::Key::Playing);
+            case 3: return Locale::get(Locale::Key::Completed);
+            case 4: return Locale::get(Locale::Key::Dropped);
+            default: return Locale::get(Locale::Key::Not_listed);
         }
     }
 

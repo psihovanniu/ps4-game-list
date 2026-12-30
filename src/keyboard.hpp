@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <cstdint>
 #include <string>
@@ -330,12 +331,12 @@ namespace Keyboard {
 
                     copyText(
                         title,
-                        u"Поиск игры"
+                        toUtf16(Locale::get(Locale::Key::Find_game))
                     );
 
                     copyText(
                         placeholder,
-                        u"Название игры"
+                        toUtf16(Locale::get(Locale::Key::Game_title))
                     );
 
                     maxLength = 100;
@@ -346,12 +347,12 @@ namespace Keyboard {
 
                     copyText(
                         title,
-                        u"Имя игрока"
+                        toUtf16(Locale::get(Locale::Key::Player_name))
                     );
 
                     copyText(
                         placeholder,
-                        u"Введите имя"
+                        toUtf16(Locale::get(Locale::Key::Enter_name))
                     );
 
                     maxLength = 32;
@@ -362,12 +363,12 @@ namespace Keyboard {
 
                     copyText(
                         title,
-                        u"Личные заметки"
+                        toUtf16(Locale::get(Locale::Key::Personal_notes))
                     );
 
                     copyText(
                         placeholder,
-                        u"Напишите заметку"
+                        toUtf16(Locale::get(Locale::Key::Write_a_note))
                     );
 
                     maxLength = 512;

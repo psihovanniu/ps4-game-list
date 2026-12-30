@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <unistd.h>
@@ -33,7 +34,7 @@ namespace ErrorScreenV1 {
 
             titleFont.drawCentered(
                 scene,
-                "Ошибка PS4 Library",
+                Locale::get(Locale::Key::PS4_Library_error),
                 260, 340, 1400,
                 danger, panel
             );
@@ -46,7 +47,7 @@ namespace ErrorScreenV1 {
             );
 
             std::string errorCode =
-                "Код ошибки: " + code;
+                Locale::get(Locale::Key::Error_code) + code;
 
             smallFont.drawCentered(
                 scene,
@@ -57,21 +58,21 @@ namespace ErrorScreenV1 {
 
             smallFont.drawCentered(
                 scene,
-                "Не удаляйте файлы сохранений",
+                Locale::get(Locale::Key::Keep_your_save_files),
                 300, 600, 1320,
                 text, panel
             );
 
             smallFont.drawCentered(
                 scene,
-                "Журнал: /data/ps4lib_boot.log",
+                Locale::get(Locale::Key::Log_data_ps4lib_boot_log),
                 300, 670, 1320,
                 hint, panel
             );
 
             smallFont.drawCentered(
                 scene,
-                "Закройте приложение через меню PS4",
+                Locale::get(Locale::Key::Close_the_app_via_the_PS4_menu),
                 300, 760, 1320,
                 hint, panel
             );

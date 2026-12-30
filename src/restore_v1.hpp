@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <string>
 #include <vector>
@@ -303,7 +304,7 @@ namespace RestoreV1 {
             !app.playerReady) {
 
             app.settings.message =
-                "Сохранения недоступны";
+                Locale::get(Locale::Key::Saves_unavailable);
 
             return false;
         }
@@ -315,7 +316,7 @@ namespace RestoreV1 {
         ) == 0 || errno != ENOENT) {
 
             app.settings.message =
-                "Обнаружен незавершённый импорт";
+                Locale::get(Locale::Key::Incomplete_import);
 
             return false;
         }
@@ -330,7 +331,7 @@ namespace RestoreV1 {
                 pending.value("version", 0) != 1) {
 
                 app.settings.message =
-                    "Неизвестный формат копии";
+                    Locale::get(Locale::Key::Unknown_backup_format);
 
                 return false;
             }
@@ -344,7 +345,7 @@ namespace RestoreV1 {
             )) {
 
                 app.settings.message =
-                    "Повреждена библиотека";
+                    Locale::get(Locale::Key::Library_damaged);
 
                 return false;
             }
@@ -354,7 +355,7 @@ namespace RestoreV1 {
             )) {
 
                 app.settings.message =
-                    "Повреждены данные игрока";
+                    Locale::get(Locale::Key::Player_data_damaged);
 
                 return false;
             }
@@ -364,7 +365,7 @@ namespace RestoreV1 {
             )) {
 
                 app.settings.message =
-                    "Повреждены достижения";
+                    Locale::get(Locale::Key::Achievements_damaged);
 
                 return false;
             }
@@ -381,7 +382,7 @@ namespace RestoreV1 {
                 )) {
 
                     app.settings.message =
-                        "Повреждены данные XP";
+                        Locale::get(Locale::Key::XP_data_damaged);
 
                     return false;
                 }
@@ -427,7 +428,7 @@ namespace RestoreV1 {
         } catch (...) {
 
             app.settings.message =
-                "Ошибка чтения резервной копии";
+                Locale::get(Locale::Key::Backup_read_error);
 
             return false;
         }
@@ -438,7 +439,7 @@ namespace RestoreV1 {
                 !snapshot(file)) {
 
                 app.settings.message =
-                    "Не удалось сохранить оригиналы";
+                    Locale::get(Locale::Key::Originals_not_saved);
 
                 return false;
             }
@@ -468,7 +469,7 @@ namespace RestoreV1 {
             16 * 1024 * 1024) {
 
             app.settings.message =
-                "Журнал восстановления слишком большой";
+                Locale::get(Locale::Key::Recovery_log_too_large);
 
             return false;
         }
@@ -479,7 +480,7 @@ namespace RestoreV1 {
         )) {
 
             app.settings.message =
-                "Ошибка создания журнала";
+                Locale::get(Locale::Key::Log_creation_failed);
 
             return false;
         }
@@ -570,15 +571,15 @@ namespace RestoreV1 {
                 library.writable = false;
 
                 app.error =
-                    "Требуется восстановление данных";
+                    Locale::get(Locale::Key::Recovery_required);
             }
 
             app.settings.message =
                 recovered
 
-                ? "Ошибка импорта. Прогресс восстановлен"
+                ? Locale::get(Locale::Key::Import_failed_Progress_restored)
 
-                : "Ошибка восстановления. Сохранён журнал";
+                : Locale::get(Locale::Key::Recovery_failed_Log_saved);
 
             return false;
         }
@@ -592,12 +593,13 @@ namespace RestoreV1 {
             library.writable = false;
 
             app.error =
-                "Не удалось завершить восстановление";
+                Locale::get(Locale::Key::Recovery_incomplete);
 
             return false;
         }
 
         app.playerReady = true;
+        Locale::set(library.settings.language);
 
         app.design.theme = std::clamp(
             library.settings.theme,
@@ -616,7 +618,7 @@ namespace RestoreV1 {
         );
 
         app.settings.message =
-            "Прогресс успешно восстановлен";
+            Locale::get(Locale::Key::Progress_restored_114);
 
         app.error.clear();
 
