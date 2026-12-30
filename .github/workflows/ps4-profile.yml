@@ -1,0 +1,290 @@
+name: PS4 Library 1.12 Profile Fix
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/ps4-profile.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    env:
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang lld llvm curl python3-pip \
+            libicu70 fonts-dejavu-core unzip
+          python3 -m pip install Pillow PyYAML
+
+      - name: Fix E006 and profile loading
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("src/runtime_v1.hpp")
+          s = p.read_text()
+
+          a = s.index("                app.error =")
+          b = s.index("            stats =", a)
+
+          s = s[:a] + '''
+                          notifications.push(
+                              Notifications::Error,
+                              "Ошибка достижений",
+                              "Режим только для чтения"
+                          );
+                      }
+
+                      if (!progression.load()) {
+                          notifications.push(
+                              Notifications::Error,
+                              "Ошибка XP",
+                              "Начисление XP приостановлено"
+                          );
+                      }
+
+          ''' + s[b:]
+
+          p.write_text(s)
+
+          p = Path("src/achievements.hpp")
+          s = p.read_text()
+
+          old = "        bool load(const std::string& filename) {"
+
+          assert old in s
+
+          s = s.replace(old, '''
+                  bool canSave() const {
+                      return writable;
+                  }
+
+                  bool load(const std::string& filename) {
+                      const auto backup = filename + ".bak";
+
+                      if (loadOne(filename)) {
+                          if (access(filename.c_str(), F_OK) == 0)
+                              return true;
+
+                          errno = 0;
+
+                          if (access(backup.c_str(), F_OK) != 0 &&
+                              errno == ENOENT)
+                              return true;
+                      }
+
+                      unlocked.clear();
+
+                      if (access(backup.c_str(), F_OK) == 0)
+                          loadOne(backup);
+
+                      path = filename;
+                      writable = false;
+
+                      return false;
+                  }
+
+              private:
+
+                  bool loadOne(const std::string& filename) {
+          ''', 1)
+
+          s = s.replace(
+              "        bool has(",
+              "    public:\n        bool has(",
+              1
+          )
+
+          s = s.replace(
+              "            if (stats.achievements.size()",
+              "            if (!writable) return false;\n"
+              "            if (stats.achievements.size()",
+              1
+          )
+
+          old = "            return Lib::Store::writeAtomic(\n                path,"
+
+          assert old in s
+
+          s = s.replace(old, '''
+                      std::string previous;
+
+                      if (Lib::Store::readFile(path, previous)) {
+                          if (!Lib::Store::writeAtomic(
+                              path + ".bak", previous))
+                              return false;
+                      } else if (
+                          access(path.c_str(), F_OK) == 0 ||
+                          errno != ENOENT
+                      ) {
+                          return false;
+                      }
+
+                      return Lib::Store::writeAtomic(
+                          path,
+          ''', 1)
+
+          p.write_text(s)
+
+          p = Path("src/main_v1.cpp")
+          s = p.read_text()
+
+          old = "    if (!ProgressionV1::update("
+
+          assert old in s
+
+          s = s.replace(old, '''
+              if (!runtime.achievements.canSave() ||
+                  !runtime.progression.initialized) {
+
+                  logStep("Profile progress read-only");
+
+                  runtime.achievements.apply(runtime.stats);
+
+                  runtime.app.currentXP =
+                      runtime.progression.xp;
+
+                  runtime.app.currentLevel =
+                      runtime.progression.level();
+
+                  return;
+              }
+
+              if (!ProgressionV1::update(
+          ''', 1)
+
+          s = s.replace(
+              '"Ошибка загрузки данных профиля"',
+              'runtime.app.error.empty() ? '
+              '"Ошибка загрузки данных профиля" : '
+              'runtime.app.error'
+          )
+
+          p.write_text(s)
+
+          p = Path("scripts/package_ps4.sh")
+          s = p.read_text()
+
+          assert 'VERSION="01.11"' in s
+
+          s = s.replace(
+              'VERSION="01.11"',
+              'VERSION="01.12"'
+          )
+
+          p.write_text(s)
+
+          print("PS4 Library 1.12 fixes applied")
+          PY
+
+      - name: Prepare original build commands
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          original = Path(
+              ".github/workflows/build-v1.yml"
+          ).read_text()
+
+          data = yaml.safe_load(original)
+          steps = data["jobs"]["build"]["steps"]
+
+          assert steps[2]["name"] == "Download OpenOrbis"
+          assert steps[8]["name"].startswith("Compile")
+          assert steps[18]["name"] == "Build PKG"
+
+          for i in [2,3,4,5,6,7,8,9,10,13,14,15,16,17,18,19]:
+              command = steps[i]["run"]
+              command = command.replace("01.11", "01.12")
+
+              Path(f"/tmp/step{i}.sh").write_text(
+                  "set -eo pipefail\n" + command + "\n"
+              )
+
+          print("Build commands ready")
+          PY
+
+      - name: Download OpenOrbis
+        run: bash /tmp/step2.sh
+
+      - name: Setup libraries
+        run: |
+          bash /tmp/step3.sh
+          bash /tmp/step4.sh
+          bash /tmp/step5.sh
+          bash /tmp/step6.sh
+
+      - name: Verify source
+        run: bash /tmp/step7.sh
+
+      - name: Compile PS4 Library 1.12
+        run: bash /tmp/step8.sh
+
+      - name: Link executable
+        run: |
+          bash /tmp/step9.sh
+          bash /tmp/step10.sh
+
+      - name: Restore games catalog
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            games.json
+            images/
+            new_game_ids.json
+            genre_report.json
+          key: ps4-v1-catalog-ready-${{ github.run_id }}
+          restore-keys: |
+            ps4-v1-catalog-ready-
+          fail-on-cache-miss: true
+
+      - name: Restore PS4 covers
+        uses: actions/cache/restore@v4
+        with:
+          path: covers_v1/
+          key: ps4-v1-covers-ready-${{ github.run_id }}
+          restore-keys: |
+            ps4-v1-covers-ready-
+          fail-on-cache-miss: true
+
+      - name: Prepare covers and avatars
+        run: |
+          bash /tmp/step13.sh
+          bash /tmp/step14.sh
+
+      - name: Generate trophies
+        run: bash /tmp/step15.sh
+
+      - name: Verify assets
+        run: bash /tmp/step16.sh
+
+      - name: Build PKG 1.12
+        run: |
+          bash /tmp/step17.sh
+          bash /tmp/step18.sh
+          bash /tmp/step19.sh
+
+      - name: Upload PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Library-1.12-PKG
+          path: dist/
+          compression-level: 0
+          retention-days: 7
+
+    
