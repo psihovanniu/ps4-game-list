@@ -227,3 +227,8 @@ jobs:
 
       - name: Run tests
         run: ./tests/test_core
+
+      - name: Verify language settings and all 100 achievement keys
+        run: |
+          g++ -std=c++17 -I src -I /usr/include/nlohmann tests/test_languages.cpp -o tests/test_languages
+          ./tests/test_languages

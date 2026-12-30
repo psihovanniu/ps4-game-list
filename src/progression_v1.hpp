@@ -1,4 +1,5 @@
 #pragma once
+#include "trophy_locale.hpp"
 #include "locales.hpp"
 
 #include <string>
@@ -452,7 +453,7 @@ namespace ProgressionV1 {
                 notifications.push(
                     Notifications::Achievement,
                     Locale::get(Locale::Key::Achievement_unlocked),
-                    trophy.name
+                    Locale::trophy(trophy.name)
                 );
             }
 

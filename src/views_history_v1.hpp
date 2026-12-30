@@ -1,4 +1,5 @@
 #pragma once
+#include "trophy_locale.hpp"
 #include "locales.hpp"
 
 #include <string>
@@ -108,7 +109,7 @@ namespace HistoryV1 {
         ) == 0) {
 
             return Locale::get(Locale::Key::Achievement) +
-                action.substr(12);
+                Locale::trophy(action.substr(12));
         }
 
         return Locale::get(Locale::Key::Game_activity);

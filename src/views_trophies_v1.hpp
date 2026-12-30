@@ -1,4 +1,5 @@
 #pragma once
+#include "trophy_locale.hpp"
 #include "locales.hpp"
 
 #include <string>
@@ -108,7 +109,7 @@ namespace TrophiesV1 {
             scene,
             hidden
                 ? Locale::get(Locale::Key::Secret_achievement)
-                : a.name.c_str(),
+                : Locale::trophy(a.name).c_str(),
             tx,
             r.y + 30,
             unlocked
@@ -122,7 +123,7 @@ namespace TrophiesV1 {
             scene,
             hidden
                 ? Locale::get(Locale::Key::Hidden_requirement)
-                : a.description.c_str(),
+                : Locale::trophy(a.description).c_str(),
             tx,
             r.y + 62,
             theme.secondary,

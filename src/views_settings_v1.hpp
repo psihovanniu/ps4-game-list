@@ -384,24 +384,24 @@ namespace SettingsV1 {
 
         const int positions[ActionCount] = {
 
-            222,
-            281,
-            340,
-            432, 495, 558, 621, 684, 747,
-            855
+            220,
+            282,
+            344,
+            449, 511, 573, 635, 697, 759,
+            865
         };
 
         drawSection(
             scene,
             Locale::get(Locale::Key::SYSTEM_AND_SAVES),
-            x, 415, w,
+            x, 433, w,
             theme
         );
 
         drawSection(
             scene,
             Locale::get(Locale::Key::INFORMATION),
-            x, 835, w,
+            x, 848, w,
             theme
         );
 
