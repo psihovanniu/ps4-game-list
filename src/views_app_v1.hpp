@@ -36,7 +36,7 @@ namespace AppScreenV1 {
 
         smallFont.drawCentered(
             scene,
-            "1.1",
+            "1.13",
             0, 105, width,
             theme.muted,
             theme.sidebar

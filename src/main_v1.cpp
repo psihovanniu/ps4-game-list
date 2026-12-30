@@ -165,6 +165,14 @@ static void refreshProgress(
         libraryStore
     );
 
+    if (!runtime.app.playerReady || !runtime.achievements.canSave() || !runtime.progression.initialized) {
+        logStep("Profile progress read-only");
+        runtime.achievements.apply(runtime.stats);
+        runtime.app.currentXP = runtime.progression.xp;
+        runtime.app.currentLevel = runtime.progression.level();
+        return;
+    }
+
     if (!ProgressionV1::update(
         runtime.app,
         runtime.progression,
@@ -218,7 +226,7 @@ int main() {
     if (file)
         std::fclose(file);
 
-    logStep("start PS4 Library 1.1");
+    logStep("start PS4 Library 1.13");
 
     Scene2D scene(1920, 1080, 4);
 
@@ -334,10 +342,17 @@ int main() {
         return ErrorScreenV1::show(
             scene,
             "E006",
-            "Ошибка загрузки данных профиля"
+            runtime.app.error.empty() ? "Ошибка загрузки данных профиля" : runtime.app.error
         );
     }
 
+    if (!runtime.app.player.errorMsg.empty())
+        logStep(runtime.app.player.errorMsg.c_str());
+    if (!runtime.app.playerReady) {
+        logStep("Player data unavailable; writes disabled");
+        runtime.notifications.push(Notifications::Error,
+            "Профиль недоступен", "Запись прогресса отключена");
+    }
     refreshProgress(true);
 
     runtime.app.refresh(

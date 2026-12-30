@@ -582,37 +582,34 @@ namespace PlayerData {
 
             std::string data;
 
-            if (Lib::Store::readFile(path, data) &&
-                decode(data)) {
-
+            // Capture fopen errors directly. A failed access() probe alone
+            // must never turn an unreadable save into an empty profile.
+            auto inspect = [&](const std::string& file) -> std::string {
+                errno = 0;
+                FILE* f = std::fopen(file.c_str(), "rb");
+                if (!f) {
+                    const int code = errno;
+                    if (code == ENOENT) return "missing";
+                    return "open errno=" + std::to_string(code);
+                }
+                std::fclose(f);
+                if (!Lib::Store::readFile(file, data)) return "read failed";
+                if (data.empty()) return "empty";
+                return decode(data) ? "ok" : "invalid JSON or schema";
+            };
+            const auto mainState = inspect(path);
+            if (mainState == "ok") {
                 writable = true;
-
                 return true;
             }
-
-            if (Lib::Store::readFile(
-                path + ".bak", data
-            ) && decode(data)) {
-
+            const auto backupState = inspect(path + ".bak");
+            errorMsg = "player_data.json: " + mainState + ", backup: " + backupState;
+            if (backupState == "ok") {
                 writable = true;
-
                 return true;
             }
-
-            errno = 0;
-
-            bool missingMain =
-                access(path.c_str(), F_OK) != 0 &&
-                errno == ENOENT;
-
-            errno = 0;
-
-            bool missingBackup =
-                access(
-                    (path + ".bak").c_str(),
-                    F_OK
-                ) != 0 &&
-                errno == ENOENT;
+            const bool missingMain = mainState == "missing";
+            const bool missingBackup = backupState == "missing";
 
             if (missingMain && missingBackup) {
 
@@ -628,7 +625,7 @@ namespace PlayerData {
                 return true;
             }
 
-            errorMsg = "Player data load failed";
+
 
             return false;
         }

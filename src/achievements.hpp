@@ -45,6 +45,13 @@ namespace Achievements {
             data["version"] = 1;
             data["unlocked"] = sorted;
 
+            std::string previous;
+            if (Lib::Store::readFile(path, previous)) {
+                if (!Lib::Store::writeAtomic(path + ".bak", previous))
+                    return false;
+            } else if (access(path.c_str(), F_OK) == 0 || errno != ENOENT) {
+                return false;
+            }
             return Lib::Store::writeAtomic(
                 path,
                 data.dump(2)
@@ -61,7 +68,27 @@ namespace Achievements {
 
     public:
 
+        bool canSave() const { return writable; }
+
         bool load(const std::string& filename) {
+            const auto backup = filename + ".bak";
+            if (loadOne(filename)) {
+                if (access(filename.c_str(), F_OK) == 0) return true;
+                errno = 0;
+                if (access(backup.c_str(), F_OK) != 0 && errno == ENOENT)
+                    return true;
+            }
+            // Read the backup for display only. Preserve both files for recovery.
+            unlocked.clear();
+            if (access(backup.c_str(), F_OK) == 0)
+                loadOne(backup);
+            path = filename;
+            writable = false;
+            return false;
+        }
+
+    private:
+        bool loadOne(const std::string& filename) {
 
             path = filename;
             writable = false;
@@ -120,6 +147,7 @@ namespace Achievements {
             }
         }
 
+    public:
         bool has(const std::string& name) const {
 
             return unlocked.find(name) !=
@@ -179,6 +207,8 @@ namespace Achievements {
         ) {
 
             earned.clear();
+
+            if (!writable) return false;
 
             if (stats.achievements.size() != 100)
                 return false;

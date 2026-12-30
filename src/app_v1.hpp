@@ -185,14 +185,8 @@ namespace AppV1 {
                 "/data/gamelist/player_data.json"
             );
 
-            if (!playerReady) {
-
-                error =
-                    "Ошибка загрузки данных игрока";
-
-                return false;
-            }
-
+            // Keep the catalog available when the optional player store fails.
+            // savePlayer() still blocks writes until a successful load.
             design.theme = std::clamp(
                 store.settings.theme,
                 0,
@@ -255,14 +249,11 @@ namespace AppV1 {
                 navigation.activePage
             );
 
-            player.viewed(item->id);
-
-            player.record(
-                item->id,
-                "viewed"
-            );
-
-            savePlayer();
+            if (playerReady) {
+                player.viewed(item->id);
+                player.record(item->id, "viewed");
+                savePlayer();
+            }
 
             design.changePage();
 

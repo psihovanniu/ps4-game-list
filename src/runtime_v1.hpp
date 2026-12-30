@@ -43,18 +43,13 @@ namespace RuntimeV1 {
                 "/data/gamelist/achievements.json"
             )) {
 
-                app.error =
-                    "Ошибка загрузки достижений";
-
-                return false;
+                notifications.push(Notifications::Error,
+                    "Ошибка достижений", "Прогресс доступен только для чтения");
             }
 
             if (!progression.load()) {
-
-                app.error =
-                    "Ошибка загрузки XP";
-
-                return false;
+                notifications.push(Notifications::Error,
+                    "Ошибка загрузки XP", "Начисление XP приостановлено");
             }
 
             stats = Recommendations::calculate(
