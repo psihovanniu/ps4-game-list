@@ -143,7 +143,7 @@ namespace AchievementView {
 
         switch (filter) {
 
-            case 1: return Locale::get(Locale::Key::Unlocked);
+            case 1: return Locale::get(Locale::Key::Unlocked_filter);
             case 2: return Locale::get(Locale::Key::Locked);
             case 3: return Locale::get(Locale::Key::Bronze);
             case 4: return Locale::get(Locale::Key::Silver);

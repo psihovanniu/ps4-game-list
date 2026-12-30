@@ -583,7 +583,7 @@ enum class Key {
     Square_Filter_D_pad_Navigate_Triangle_Profile,
     Language,
     Rate_game,
-    Unlocked,
+    Unlocked_filter,
     Locked,
     All_achievements,
     Square_hint,
