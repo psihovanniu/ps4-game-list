@@ -550,7 +550,7 @@ namespace GameScreenV1 {
                 ? Locale::get(Locale::Key::Rating) +
                     std::to_string(entry.rating) +
                     "/10"
-                : "Оценить игру",
+                : Locale::get(Locale::Key::Rate_game),
 
             formatTime(info.minutes),
 

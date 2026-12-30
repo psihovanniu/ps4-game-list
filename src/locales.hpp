@@ -293,6 +293,11 @@ inline constexpr const char* labels[][count] = {
     {"Нет достижений", "No achievements", "Sin logros", "Sem conquistas", "Aucun succès", "Keine Erfolge"},
     {"Square: фильтр | Стрелки: навигация | Triangle: профиль", "Square: Filter / D-pad: Navigate / Triangle: Profile", "Cuadrado: Filtro / Flechas: Mover / Triángulo: Perfil", "Quadrado: Filtro / Setas: Mover / Triângulo: Perfil", "Carré : Filtre / Flèches : Naviguer / Triangle : Profil", "Quadrat: Filter / Pfeile: Navigieren / Dreieck: Profil"},
     {"Язык", "Language", "Idioma", "Idioma", "Langue", "Sprache"},
+    {"Оценить игру", "Rate game", "Puntuar juego", "Avaliar jogo", "Noter le jeu", "Spiel bewerten"},
+    {"Полученные", "Unlocked", "Obtenidos", "Desbloqueadas", "Obtenus", "Freigeschaltet"},
+    {"Не полученные", "Locked", "Pendientes", "Bloqueadas", "Verrouillés", "Gesperrt"},
+    {"Все достижения", "All achievements", "Todos los logros", "Todas as conquistas", "Tous les succès", "Alle Erfolge"},
+    {"Square: ", "Square: ", "Cuadrado: ", "Quadrado: ", "Carré : ", "Quadrat: "},
 };
 enum class Key {
     Platinum,
@@ -577,6 +582,13 @@ enum class Key {
     No_achievements,
     Square_Filter_D_pad_Navigate_Triangle_Profile,
     Language,
+    Rate_game,
+    Unlocked,
+    Locked,
+    All_achievements,
+    Square_hint,
+    Count
 };
+static_assert(sizeof(labels)/sizeof(labels[0]) == static_cast<std::size_t>(Key::Count));
 inline const char* get(Key key) { return labels[static_cast<std::size_t>(key)][active]; }
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "locales.hpp"
 
 #include <vector>
 #include <string>
@@ -142,14 +143,14 @@ namespace AchievementView {
 
         switch (filter) {
 
-            case 1: return "Полученные";
-            case 2: return "Не полученные";
-            case 3: return "Бронзовые";
-            case 4: return "Серебряные";
-            case 5: return "Золотые";
-            case 6: return "Платиновые";
+            case 1: return Locale::get(Locale::Key::Unlocked);
+            case 2: return Locale::get(Locale::Key::Locked);
+            case 3: return Locale::get(Locale::Key::Bronze);
+            case 4: return Locale::get(Locale::Key::Silver);
+            case 5: return Locale::get(Locale::Key::Gold);
+            case 6: return Locale::get(Locale::Key::Platinum);
 
-            default: return "Все достижения";
+            default: return Locale::get(Locale::Key::All_achievements);
         }
     }
 
@@ -452,7 +453,7 @@ namespace AchievementView {
         }
 
         std::string filter =
-            std::string("Square: ") +
+            std::string(Locale::get(Locale::Key::Square_hint)) +
             filterName(state.filter);
 
         smallFont.draw(

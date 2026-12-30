@@ -368,7 +368,7 @@ namespace TrophiesV1 {
         }
 
         std::string filter =
-            std::string("Square: ") +
+            std::string(Locale::get(Locale::Key::Square_hint)) +
             AchievementView::filterName(
                 state.filter
             );
